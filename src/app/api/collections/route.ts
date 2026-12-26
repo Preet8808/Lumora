@@ -19,7 +19,7 @@ export async function GET() {
 
     const collections = await getUserCollections(session.id);
     return NextResponse.json({ collections });
-  } catch (error: any) {
+  } catch (error) {
     console.error("GET collections error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -40,8 +40,8 @@ export async function POST(req: NextRequest) {
 
     const collection = await createCollection(session.id, parsed.data);
     return NextResponse.json({ success: true, collection }, { status: 201 });
-  } catch (error: any) {
+  } catch (error) {
     console.error("POST collection error:", error);
-    return NextResponse.json({ error: error.message || "Failed to create collection" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to create collection" }, { status: 500 });
   }
 }

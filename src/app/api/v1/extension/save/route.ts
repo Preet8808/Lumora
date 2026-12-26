@@ -1,42 +1,71 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db";
-import { users, apiKeys } from "@/lib/db/schema";
 import { extractMetadata } from "@/lib/metadata/extractor";
 import { isSafeUrl } from "@/lib/metadata/ssrf";
+import { authenticateApiKey } from "@/lib/services/api-keys.service";
 import { createItem } from "@/lib/services/items.service";
-import { eq } from "drizzle-orm";
+import { consumeRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { z } from "zod";
 
 const extensionSaveSchema = z.object({
-  url: z.string().url("A valid URL is required"),
-  note: z.string().optional(),
-  tagNames: z.array(z.string()).optional(),
+  url: z.string().trim().max(2048).url("A valid URL is required"),
+  note: z.string().max(10_000).optional(),
+  tagNames: z.array(z.string().trim().max(50)).max(20).optional(),
 });
+
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+  "Access-Control-Max-Age": "86400",
+};
+
+function jsonWithCors(
+  data: unknown,
+  status = 200,
+  extraHeaders: Record<string, string> = {}
+): NextResponse {
+  return NextResponse.json(data, { status, headers: { ...CORS_HEADERS, ...extraHeaders } });
+}
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+}
 
 export async function POST(req: NextRequest) {
   try {
-    let userId: string | null = null;
-
-    // 1. Check Bearer Token / API key in Authorization header
-    const authHeader = req.headers.get("Authorization");
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      const token = authHeader.replace("Bearer ", "").trim();
-      const db = await getDb();
-      // Check if matches an API key or user token
-      const [keyRecord] = await db
-        .select()
-        .from(apiKeys)
-        .where(eq(apiKeys.keyHash, token))
-        .limit(1);
-
-      if (keyRecord) {
-        userId = keyRecord.userId;
-      }
+    const ip = getClientIp(req.headers);
+    const authLimit = consumeRateLimit(`ext-auth:${ip}`, 60, 60_000);
+    if (!authLimit.allowed) {
+      return jsonWithCors(
+        { error: "Too many requests. Please try again later." },
+        429,
+        { "Retry-After": String(authLimit.retryAfterSeconds) }
+      );
     }
 
-    // 2. Fallback to active browser session cookie
-    if (!userId) {
+    let userId: string | null = null;
+
+    // 1. If an Authorization header is present it is the ONLY accepted auth
+    //    method. An invalid bearer token must never silently fall back to the
+    //    browser session cookie.
+    const authHeader = req.headers.get("authorization");
+    if (authHeader !== null) {
+      const match = /^Bearer\s+(\S+)$/i.exec(authHeader.trim());
+      if (!match) {
+        return jsonWithCors(
+          { error: "Unauthorized: expected `Authorization: Bearer <api-key>`" },
+          401
+        );
+      }
+
+      const auth = await authenticateApiKey(match[1]);
+      if (!auth) {
+        return jsonWithCors({ error: "Unauthorized: invalid or expired API key" }, 401);
+      }
+      userId = auth.userId;
+    } else {
+      // 2. No Authorization header: allow same-origin browser session cookie.
       const session = await getSession();
       if (session) {
         userId = session.id;
@@ -44,28 +73,38 @@ export async function POST(req: NextRequest) {
     }
 
     if (!userId) {
-      return NextResponse.json(
+      return jsonWithCors(
         {
-          error: "Unauthorized: Please provide a valid Bearer token or sign in to your browser session",
+          error:
+            "Unauthorized: provide an API key via `Authorization: Bearer <key>` or sign in to your browser session",
         },
-        { status: 401 }
+        401
+      );
+    }
+
+    const userLimit = consumeRateLimit(`ext-save:${userId}`, 30, 60_000);
+    if (!userLimit.allowed) {
+      return jsonWithCors(
+        { error: "Too many requests. Please try again later." },
+        429,
+        { "Retry-After": String(userLimit.retryAfterSeconds) }
       );
     }
 
     const body = await req.json();
     const parsed = extensionSaveSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+      return jsonWithCors({ error: parsed.error.issues[0].message }, 400);
     }
 
     const { url, note, tagNames } = parsed.data;
 
-    // Validate URL against SSRF
-    const safeCheck = isSafeUrl(url);
-    if (!safeCheck.safe) {
-      return NextResponse.json(
+    // Validate URL against SSRF policy before doing any work.
+    const safeCheck = await isSafeUrl(url);
+    if (!safeCheck.safe || !safeCheck.url) {
+      return jsonWithCors(
         { error: safeCheck.reason || "Target URL violates security policy" },
-        { status: 400 }
+        400
       );
     }
 
@@ -90,16 +129,16 @@ export async function POST(req: NextRequest) {
       note,
     });
 
-    return NextResponse.json(
+    return jsonWithCors(
       {
         success: true,
         message: "Saved to Lumora inbox",
         item,
       },
-      { status: 201 }
+      201
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error("Extension save error:", error);
-    return NextResponse.json({ error: error.message || "Failed to process save" }, { status: 500 });
+    return jsonWithCors({ error: "Failed to process save" }, 500);
   }
 }

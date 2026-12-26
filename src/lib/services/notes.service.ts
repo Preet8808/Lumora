@@ -25,7 +25,7 @@ export async function getItemNote(itemId: string, userId: string): Promise<Note 
   return note || null;
 }
 
-export async function upsertItemNote(itemId: string, userId: string, content: string): Promise<Note> {
+export async function upsertItemNote(itemId: string, userId: string, content: string): Promise<Note | null> {
   const db = await getDb();
 
   // Verify item ownership
@@ -36,7 +36,7 @@ export async function upsertItemNote(itemId: string, userId: string, content: st
     .limit(1);
 
   if (!item) {
-    throw new Error("Item not found or unauthorized");
+    return null;
   }
 
   const [existingNote] = await db

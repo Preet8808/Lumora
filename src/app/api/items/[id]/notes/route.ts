@@ -20,7 +20,7 @@ export async function GET(
     const { id } = await context.params;
     const note = await getItemNote(id, session.id);
     return NextResponse.json({ note });
-  } catch (error: any) {
+  } catch (error) {
     console.error("GET note error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -44,9 +44,12 @@ export async function POST(
     }
 
     const note = await upsertItemNote(id, session.id, parsed.data.content);
+    if (!note) {
+      return NextResponse.json({ error: "Item not found" }, { status: 404 });
+    }
     return NextResponse.json({ success: true, note });
-  } catch (error: any) {
+  } catch (error) {
     console.error("POST note error:", error);
-    return NextResponse.json({ error: error.message || "Failed to update note" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to update note" }, { status: 500 });
   }
 }

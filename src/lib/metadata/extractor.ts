@@ -1,5 +1,16 @@
 import * as cheerio from "cheerio";
-import { isSafeUrl } from "./ssrf";
+import { isSafeUrl, toHttpUrl } from "./ssrf";
+import { safeFetchText } from "./safe-fetch";
+
+/** Resolves a possibly-relative URL against `base` and keeps only http/https. */
+function resolveHttpUrl(value: string | null | undefined, base: string): string | null {
+  if (!value) return null;
+  try {
+    return toHttpUrl(new URL(value, base).toString());
+  } catch {
+    return null;
+  }
+}
 
 export interface ExtractedMetadata {
   url: string;
@@ -13,7 +24,7 @@ export interface ExtractedMetadata {
   duration?: number | null; // in minutes
   stars?: number | null;
   language?: string | null;
-  extra?: Record<string, any>;
+  extra?: Record<string, unknown>;
 }
 
 export async function extractMetadata(rawUrl: string): Promise<ExtractedMetadata> {
@@ -23,11 +34,13 @@ export async function extractMetadata(rawUrl: string): Promise<ExtractedMetadata
     targetUrl = "https://" + targetUrl;
   }
 
-  const safeCheck = isSafeUrl(targetUrl);
+  const safeCheck = await isSafeUrl(targetUrl);
   if (!safeCheck.safe || !safeCheck.url) {
     throw new Error(safeCheck.reason || "Invalid or restricted URL");
   }
 
+  // Store only the canonicalized http/https URL that passed validation.
+  targetUrl = safeCheck.url.toString();
   const domain = safeCheck.url.hostname.replace(/^www\./, "");
   const defaultFavicon = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
 
@@ -67,7 +80,7 @@ async function extractYouTubeMetadata(
   } catch {}
 
   const defaultThumbnail = videoId
-    ? `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`
+    ? `https://img.youtube.com/vi/${encodeURIComponent(videoId)}/maxresdefault.jpg`
     : null;
 
   try {
@@ -85,7 +98,7 @@ async function extractYouTubeMetadata(
         title: data.title || "YouTube Video",
         description: `Video by ${data.author_name || "YouTube creator"}`,
         type: "youtube",
-        thumbnailUrl: data.thumbnail_url || defaultThumbnail,
+        thumbnailUrl: toHttpUrl(data.thumbnail_url) || defaultThumbnail,
         faviconUrl: defaultFavicon,
         author: data.author_name || "YouTube",
         duration: 15, // Default estimated duration if not in oEmbed
@@ -122,10 +135,13 @@ async function extractGitHubMetadata(
   if (segments.length >= 2) {
     const owner = segments[0];
     const repo = segments[1];
+    const encodedOwner = encodeURIComponent(owner);
+    const encodedRepo = encodeURIComponent(repo);
+    const fallbackThumbnail = `https://opengraph.githubassets.com/1/${encodedOwner}/${encodedRepo}`;
 
     try {
       // Use public GitHub API
-      const apiRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+      const apiRes = await fetch(`https://api.github.com/repos/${encodedOwner}/${encodedRepo}`, {
         headers: {
           "User-Agent": "Lumora-App",
           Accept: "application/vnd.github.v3+json",
@@ -141,7 +157,7 @@ async function extractGitHubMetadata(
           title: `${owner}/${repo}`,
           description: repoData.description || "GitHub repository",
           type: "github",
-          thumbnailUrl: repoData.owner?.avatar_url || `https://opengraph.githubassets.com/1/${owner}/${repo}`,
+          thumbnailUrl: toHttpUrl(repoData.owner?.avatar_url) || fallbackThumbnail,
           faviconUrl: defaultFavicon,
           author: repoData.owner?.login || owner,
           stars: repoData.stargazers_count,
@@ -159,7 +175,7 @@ async function extractGitHubMetadata(
       title: `${owner}/${repo}`,
       description: "GitHub repository",
       type: "github",
-      thumbnailUrl: `https://opengraph.githubassets.com/1/${owner}/${repo}`,
+      thumbnailUrl: fallbackThumbnail,
       faviconUrl: defaultFavicon,
       author: owner,
       duration: 10,
@@ -190,7 +206,7 @@ async function extractRedditMetadata(
         title: data.title || "Reddit Post",
         description: data.author_name ? `Discussion by u/${data.author_name}` : "Reddit discussion",
         type: "reddit",
-        thumbnailUrl: data.thumbnail_url || null,
+        thumbnailUrl: toHttpUrl(data.thumbnail_url),
         faviconUrl: defaultFavicon,
         author: data.author_name || "Reddit",
         duration: 8,
@@ -211,8 +227,10 @@ async function extractGeneralMetadata(
   forcedType?: "youtube" | "github" | "reddit" | "article" | "website"
 ): Promise<ExtractedMetadata> {
   try {
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(5000),
+    const res = await safeFetchText(url, {
+      timeoutMs: 5000,
+      maxBytes: 2_000_000,
+      maxRedirects: 3,
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -224,7 +242,7 @@ async function extractGeneralMetadata(
       return fallbackMetadata(url, domain, defaultFavicon, forcedType);
     }
 
-    const html = await res.text();
+    const html = res.text;
     const $ = cheerio.load(html);
 
     const title =
@@ -239,30 +257,18 @@ async function extractGeneralMetadata(
       $('meta[name="description"]').attr("content") ||
       "";
 
-    let ogImage =
+    // Only http/https image URLs are persisted/rendered.
+    const ogImage = resolveHttpUrl(
       $('meta[property="og:image"]').attr("content") ||
-      $('meta[name="twitter:image"]').attr("content") ||
-      null;
+        $('meta[name="twitter:image"]').attr("content"),
+      url
+    );
 
-    if (ogImage && !ogImage.startsWith("http")) {
-      try {
-        ogImage = new URL(ogImage, url).toString();
-      } catch {}
-    }
-
-    let favicon =
-      $('link[rel="icon"]').attr("href") ||
-      $('link[rel="shortcut icon"]').attr("href") ||
-      $('link[rel="apple-touch-icon"]').attr("href") ||
+    const favicon =
+      resolveHttpUrl($('link[rel="icon"]').attr("href"), url) ||
+      resolveHttpUrl($('link[rel="shortcut icon"]').attr("href"), url) ||
+      resolveHttpUrl($('link[rel="apple-touch-icon"]').attr("href"), url) ||
       defaultFavicon;
-
-    if (favicon && !favicon.startsWith("http")) {
-      try {
-        favicon = new URL(favicon, url).toString();
-      } catch {
-        favicon = defaultFavicon;
-      }
-    }
 
     const author =
       $('meta[name="author"]').attr("content") ||

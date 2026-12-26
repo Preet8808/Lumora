@@ -17,7 +17,7 @@ export async function GET() {
 
     const tags = await getUserTags(session.id);
     return NextResponse.json({ tags });
-  } catch (error: any) {
+  } catch (error) {
     console.error("GET tags error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -38,8 +38,8 @@ export async function POST(req: NextRequest) {
 
     const tag = await createTag(session.id, parsed.data.name, parsed.data.color);
     return NextResponse.json({ success: true, tag }, { status: 201 });
-  } catch (error: any) {
+  } catch (error) {
     console.error("POST tag error:", error);
-    return NextResponse.json({ error: error.message || "Failed to create tag" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to create tag" }, { status: 500 });
   }
 }
