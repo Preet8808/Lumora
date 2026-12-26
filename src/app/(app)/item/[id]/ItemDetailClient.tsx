@@ -23,7 +23,7 @@ import {
   Save,
   Plus,
 } from "lucide-react";
-import { formatTimeAgo, formatDuration } from "@/lib/utils";
+import { formatTimeAgo, formatDuration, safeExternalUrl } from "@/lib/utils";
 
 interface ItemDetailClientProps {
   initialItem: ItemWithDetails;
@@ -253,7 +253,7 @@ export function ItemDetailClient({
 
           {/* Open Original */}
           <a
-            href={item.url}
+            href={safeExternalUrl(item.url)}
             target="_blank"
             rel="noopener noreferrer"
             className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/20 transition-all flex items-center gap-1.5 active:scale-95"

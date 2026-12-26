@@ -1,13 +1,13 @@
 # Lumora — Save It For Later
 
-> **A personal second-brain inbox for the internet.**  
+> **A personal second-brain inbox for the internet.**
 > *Save anything. Organize automatically. Find it when you need it.*
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-savewithlumora.vercel.app-6366f1?style=for-the-badge&logo=vercel&logoColor=white)](https://savewithlumora.vercel.app)
 [![Database](https://img.shields.io/badge/Database-Neon%20Postgres-00e599?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech)
 [![Next.js 16](https://img.shields.io/badge/Framework-Next.js%2016-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org)
 
-🌐 **Live Application:** [**https://savewithlumora.vercel.app**](https://savewithlumora.vercel.app)  
+🌐 **Live Application:** [**https://savewithlumora.vercel.app**](https://savewithlumora.vercel.app)
 *Try it instantly without setup! Sign up for free or launch the 1-click seeded demo workspace directly from the login screen.*
 
 ![Lumora Banner](https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&auto=format&fit=crop&q=80)
@@ -139,19 +139,21 @@ npm install
 ```
 
 ### 2. Configure Environment Variables
-Copy `.env.example` to `.env.local`:
+Copy `.env.example` to `.env.local` and set `AUTH_SECRET`:
 ```bash
 cp .env.example .env.local
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+# paste the generated value as AUTH_SECRET="..." in .env.local
 ```
-
 Default settings in `.env.local`:
 ```env
-AUTH_SECRET="lumora-development-secret-key-32-characters-minimum-for-local-runs"
+AUTH_SECRET="<paste the generated 64-character hex string here>"
 NEXT_PUBLIC_APP_URL="http://localhost:3000"
 
 # Optional: Connect to any PostgreSQL instance (Neon / Supabase / Local):
 # DATABASE_URL="postgresql://postgres:password@localhost:5432/lumora"
 ```
+> `AUTH_SECRET` is required: the server refuses to start with a missing, short or placeholder secret, and never falls back to a hardcoded key.
 *(Note: If `DATABASE_URL` is omitted, Lumora automatically uses embedded PGlite in `.data/pglite/`, so you can run instantly without installing Postgres).*
 
 ### 3. Seed Realistic Demo Data

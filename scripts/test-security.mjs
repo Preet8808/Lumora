@@ -1,0 +1,368 @@
+import assert from "node:assert/strict";
+
+/**
+ * PR1 security API checks. Run against a locally seeded server:
+ *   npm run db:seed
+ *   npm run dev   (or: npm run build && npm start)
+ *   node scripts/test-security.mjs
+ *
+ * Set EXPECT_PRODUCTION=1 when running against `next start` (NODE_ENV=production)
+ * to also assert HSTS and the Secure cookie flag.
+ */
+
+const BASE_URL = process.env.BASE_URL || "http://localhost:3000";
+const EXPECT_PRODUCTION = process.env.EXPECT_PRODUCTION === "1";
+const RUN_ID = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+
+let passed = 0;
+function ok(label) {
+  passed += 1;
+  console.log(`  ✅ ${label}`);
+}
+
+async function readJson(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { _raw: text };
+  }
+}
+
+async function testHeaders() {
+  console.log("\n1. Security headers");
+  const res = await fetch(`${BASE_URL}/`, { redirect: "manual" });
+  const csp = res.headers.get("content-security-policy") || "";
+
+  assert.ok(csp.includes("default-src 'self'"), "CSP default-src missing");
+  assert.ok(csp.includes("frame-ancestors 'none'"), "CSP frame-ancestors missing");
+  assert.ok(csp.includes("object-src 'none'"), "CSP object-src missing");
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(res.headers.get("x-frame-options"), "DENY");
+  assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.ok((res.headers.get("permissions-policy") || "").includes("camera=()"));
+  assert.equal(res.headers.get("x-powered-by"), null, "X-Powered-By should be removed");
+  ok("CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy");
+
+  const hsts = res.headers.get("strict-transport-security");
+  if (EXPECT_PRODUCTION) {
+    assert.ok(hsts && hsts.includes("max-age="), "HSTS missing in production");
+    ok("HSTS present (production)");
+  } else {
+    console.log(`  ℹ️  HSTS in this mode: ${hsts ?? "absent (expected outside production)"}`);
+  }
+}
+
+async function testSeedRemoved() {
+  console.log("\n2. Unauthenticated seed endpoint removed");
+  const res = await fetch(`${BASE_URL}/api/seed`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  assert.ok(res.status === 404 || res.status === 405, `Expected 404/405, got ${res.status}`);
+  ok(`POST /api/seed -> ${res.status}`);
+}
+
+async function testLoginAndCookie() {
+  console.log("\n3. Login lockout + generic errors");
+  const lockEmail = `nobody-${RUN_ID}@example.com`;
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    const res = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: lockEmail, password: "wrong-password-123" }),
+    });
+    const data = await readJson(res);
+    assert.equal(res.status, 401, `Attempt ${attempt} should be 401, got ${res.status}`);
+    assert.equal(data.error, "Invalid credentials");
+  }
+  ok("5 failed logins return generic 401 Invalid credentials");
+
+  const locked = await fetch(`${BASE_URL}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: lockEmail, password: "wrong-password-123" }),
+  });
+  assert.equal(locked.status, 429, "6th failed login should be locked (429)");
+  assert.ok(Number(locked.headers.get("retry-after")) > 0, "Retry-After header missing");
+  ok("6th attempt locked with 429 + Retry-After");
+
+  const shortPw = await fetch(`${BASE_URL}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: "Short Password",
+      email: `short-${RUN_ID}@example.com`,
+      password: "123456789",
+    }),
+  });
+  assert.equal(shortPw.status, 400, "9-char password must be rejected");
+  ok("Registration rejects passwords shorter than 10 characters");
+
+  console.log("\n4. Valid login + session cookie");
+  const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "demo@lumora.app", password: "password123" }),
+  });
+  assert.equal(loginRes.status, 200, "Demo login failed; did you run `npm run db:seed`?");
+  const setCookie = loginRes.headers.get("set-cookie") || "";
+  assert.ok(/HttpOnly/i.test(setCookie), "Session cookie must be HttpOnly");
+  assert.ok(/SameSite=Lax/i.test(setCookie), "Session cookie must be SameSite=Lax");
+  if (EXPECT_PRODUCTION) {
+    assert.ok(/Secure/i.test(setCookie), "Session cookie must be Secure in production");
+  }
+  const cookie = setCookie.split(";")[0];
+  assert.ok(cookie.startsWith("lumora_session="), "Unexpected session cookie name");
+  ok("Session cookie is HttpOnly + SameSite=Lax" + (EXPECT_PRODUCTION ? " + Secure" : ""));
+
+  return cookie;
+}
+
+async function testItemUrlValidation(cookie) {
+  console.log("\n5. URL scheme / SSRF validation on POST /api/items");
+  const badUrls = [
+    ["javascript:alert(1)", "javascript:"],
+    ["data:text/html,<h1>hi</h1>", "data:"],
+    ["http://127.0.0.1:8080/internal", "loopback"],
+    ["http://[::1]/", "IPv6 loopback"],
+    ["http://2130706433/", "encoded integer IP"],
+    ["http://169.254.169.254/latest/meta-data/", "cloud metadata IP"],
+  ];
+
+  for (const [url, label] of badUrls) {
+    const res = await fetch(`${BASE_URL}/api/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ url, title: `Security test ${label}` }),
+    });
+    assert.equal(res.status, 400, `${label} (${url}) should be rejected with 400`);
+  }
+  ok("javascript:, data:, loopback, encoded IP and metadata IP rejected");
+
+  const unauth = await fetch(`${BASE_URL}/api/items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url: "https://example.com/", title: "x" }),
+  });
+  assert.equal(unauth.status, 401);
+  ok("Unauthenticated create returns 401");
+
+  const malformed = await fetch(`${BASE_URL}/api/items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: "{not-json",
+  });
+  const malformedBody = await readJson(malformed);
+  assert.equal(malformed.status, 500);
+  assert.equal(malformedBody.error, "Internal server error");
+  ok("Malformed JSON returns generic 500 without internal details");
+
+  const valid = await fetch(`${BASE_URL}/api/items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({
+      url: `https://example.com/?pr1=${RUN_ID}`,
+      title: "PR1 security test item",
+      thumbnailUrl: "javascript:alert(1)",
+      faviconUrl: "data:text/html,x",
+    }),
+  });
+  const validBody = await readJson(valid);
+  assert.equal(valid.status, 201, `Valid public URL should be accepted: ${JSON.stringify(validBody)}`);
+  assert.ok(validBody.item.url.startsWith("https://example.com/"), "Stored URL must be http/https");
+  assert.equal(validBody.item.thumbnailUrl, null, "javascript: thumbnail must be stripped");
+  assert.equal(validBody.item.faviconUrl, null, "data: favicon must be stripped");
+  ok("Valid URL stored; unsafe thumbnail/favicon URLs stripped");
+
+  return validBody.item.id;
+}
+
+async function testMetadata(cookie) {
+  console.log("\n6. SSRF validation on POST /api/metadata");
+  const unauth = await fetch(`${BASE_URL}/api/metadata`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url: "https://example.com/" }),
+  });
+  assert.equal(unauth.status, 401);
+
+  for (const [url, label] of [
+    ["http://127.0.0.1:8080/internal", "loopback"],
+    ["http://localhost:3000/api/auth/me", "localhost"],
+    ["http://[::ffff:127.0.0.1]/", "IPv4-mapped IPv6"],
+    ["http://metadata.google.internal/", "internal hostname"],
+    ["file:///etc/passwd", "file scheme"],
+    ["javascript:alert(1)", "javascript scheme"],
+  ]) {
+    const res = await fetch(`${BASE_URL}/api/metadata`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ url }),
+    });
+    const data = await readJson(res);
+    assert.equal(res.status, 400, `${label} should be blocked with 400`);
+    assert.equal(data.blocked, true, `${label} must set blocked: true`);
+  }
+  ok("Loopback, localhost, mapped IPv6, internal host, file: and javascript: blocked");
+}
+
+async function testExtensionAuthAndKeys(cookie) {
+  console.log("\n7. Extension auth + API keys");
+
+  const preflight = await fetch(`${BASE_URL}/api/v1/extension/save`, { method: "OPTIONS" });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), "*");
+  assert.ok((preflight.headers.get("access-control-allow-headers") || "").includes("Authorization"));
+  assert.ok((preflight.headers.get("access-control-allow-methods") || "").includes("POST"));
+  ok("OPTIONS preflight returns CORS headers");
+
+  const save = (headers, body) =>
+    fetch(`${BASE_URL}/api/v1/extension/save`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+
+  const noAuth = await save({}, { url: "https://example.com/" });
+  assert.equal(noAuth.status, 401);
+  ok("No credentials -> 401");
+
+  // Invalid bearer MUST NOT fall back to the valid session cookie.
+  for (const header of ["Bearer lmr_invalid-token", "Basic dXNlcjpwYXNz", "Bearer", "Bearer a b"]) {
+    const res = await save(
+      { Authorization: header, Cookie: cookie },
+      { url: "https://example.com/" }
+    );
+    assert.equal(res.status, 401, `Authorization: ${header} must not fall back to cookie`);
+  }
+  ok("Invalid/malformed Authorization never falls back to session cookie");
+
+  const unauthKeys = await fetch(`${BASE_URL}/api/api-keys`);
+  assert.equal(unauthKeys.status, 401);
+
+  const createRes = await fetch(`${BASE_URL}/api/api-keys`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ name: `PR1 test key ${RUN_ID}`, expiresInDays: 30 }),
+  });
+  const created = await readJson(createRes);
+  assert.equal(createRes.status, 201, `Create key failed: ${JSON.stringify(created)}`);
+  assert.ok(created.token.startsWith("lmr_"), "Token should start with lmr_");
+  assert.ok(created.token.startsWith(created.apiKey.prefix), "Prefix should match token");
+  assert.ok(created.apiKey.prefix.length <= 12, "Prefix must stay short");
+  ok("API key created; plaintext token returned once");
+
+  const listRes = await fetch(`${BASE_URL}/api/api-keys`, {
+    headers: { Cookie: cookie },
+  });
+  const listed = await readJson(listRes);
+  assert.equal(listRes.status, 200);
+  const serialized = JSON.stringify(listed);
+  assert.ok(!serialized.includes(created.token), "Full API key token must never be listed");
+  assert.ok(!serialized.includes("keyHash"), "Key hash must never be exposed");
+  assert.ok(listed.apiKeys.some((k) => k.id === created.apiKey.id && k.prefix === created.apiKey.prefix));
+  ok("List shows prefix only (no token, no hash)");
+
+  const jsSave = await save(
+    { Authorization: `Bearer ${created.token}` },
+    { url: "javascript:alert(1)" }
+  );
+  assert.equal(jsSave.status, 400);
+  ok("Bearer-authenticated extension rejects javascript: URL");
+
+  const validSave = await save(
+    { Authorization: `Bearer ${created.token}` },
+    { url: `https://example.com/?ext=${RUN_ID}`, note: "via extension test" }
+  );
+  const savedBody = await readJson(validSave);
+  assert.equal(validSave.status, 201, `Valid extension save failed: ${JSON.stringify(savedBody)}`);
+  assert.equal(validSave.headers.get("access-control-allow-origin"), "*");
+  ok("Valid API key saves item via extension endpoint");
+
+  const listAfter = await readJson(
+    await fetch(`${BASE_URL}/api/api-keys`, { headers: { Cookie: cookie } })
+  );
+  const usedKey = listAfter.apiKeys.find((k) => k.id === created.apiKey.id);
+  assert.ok(usedKey?.lastUsedAt, "lastUsedAt should be updated after use");
+  ok("lastUsedAt updated on use");
+
+  const revoked = await fetch(`${BASE_URL}/api/api-keys/${created.apiKey.id}`, {
+    method: "DELETE",
+    headers: { Cookie: cookie },
+  });
+  assert.equal(revoked.status, 200);
+
+  const afterRevoke = await save(
+    { Authorization: `Bearer ${created.token}` },
+    { url: `https://example.com/?ext2=${RUN_ID}` }
+  );
+  assert.equal(afterRevoke.status, 401);
+  ok("Revoked key rejected with 401");
+
+  const missingKey = await fetch(`${BASE_URL}/api/api-keys/does-not-exist`, {
+    method: "DELETE",
+    headers: { Cookie: cookie },
+  });
+  assert.equal(missingKey.status, 404);
+  ok("Revoking unknown key returns 404");
+}
+
+async function testDemoFlag() {
+  console.log("\n8. Demo buttons dev-flag");
+  const res = await fetch(`${BASE_URL}/login`);
+  const html = await res.text();
+  if (EXPECT_PRODUCTION) {
+    assert.ok(!html.includes("Instant Demo Workspaces"), "Demo buttons must not render in production");
+    ok("Demo login buttons absent in production");
+  } else {
+    assert.ok(!html.includes("Instant Demo Workspaces"), "Demo buttons require ENABLE_DEMO_LOGIN=true");
+    ok("Demo login buttons hidden unless ENABLE_DEMO_LOGIN=true");
+  }
+}
+
+async function testLogoutAll(cookie) {
+  console.log("\n9. Session revocation (logout-all / token version)");
+  const res = await fetch(`${BASE_URL}/api/auth/logout-all`, {
+    method: "POST",
+    headers: { Cookie: cookie },
+  });
+  assert.equal(res.status, 200);
+
+  // Replaying the old cookie must fail because tokenVersion was bumped.
+  const me = await fetch(`${BASE_URL}/api/auth/me`, { headers: { Cookie: cookie } });
+  assert.equal(me.status, 401, "Token issued before logout-all must be rejected");
+  const fresh = await fetch(`${BASE_URL}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "demo@lumora.app", password: "password123" }),
+  });
+  assert.equal(fresh.status, 200, "Fresh login after logout-all should succeed");
+  ok("logout-all invalidates existing tokens; fresh login works");
+}
+
+async function main() {
+  console.log(`Lumora PR1 security checks against ${BASE_URL}`);
+  const probe = await fetch(`${BASE_URL}/`).catch(() => null);
+  if (!probe) {
+    console.error(`Cannot reach ${BASE_URL}. Start the server first.`);
+    process.exit(1);
+  }
+
+  await testHeaders();
+  await testSeedRemoved();
+  const cookie = await testLoginAndCookie();
+  await testItemUrlValidation(cookie);
+  await testMetadata(cookie);
+  await testExtensionAuthAndKeys(cookie);
+  await testDemoFlag();
+  await testLogoutAll(cookie);
+
+  console.log(`\n✅ All ${passed} security API checks passed.`);
+}
+
+main().catch((err) => {
+  console.error("\n❌ Security checks failed:", err);
+  process.exit(1);
+});

@@ -13,6 +13,14 @@ import { randomUUID } from "crypto";
 import { eq } from "drizzle-orm";
 
 export async function seedDatabase() {
+  // Demo accounts use well-known credentials and must never be seeded into a
+  // production database. Local CLI usage (tsx) has NODE_ENV unset/development.
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "true") {
+    throw new Error(
+      "Demo seeding is disabled when NODE_ENV=production. Run against a local/dev database only."
+    );
+  }
+
   const db = await getDb();
 
   // Create Demo User

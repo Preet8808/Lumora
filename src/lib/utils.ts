@@ -52,3 +52,19 @@ export function extractDomain(url: string): string {
     return "website";
   }
 }
+
+/**
+ * Returns the URL only when it is an absolute http/https URL. Used as
+ * defense-in-depth before rendering stored links as `href`.
+ */
+export function safeExternalUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+  } catch {
+    // fall through
+  }
+  return "#";
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -8,8 +9,7 @@ import {
   Menu,
   LogOut,
   User,
-  Database,
-  Sparkles,
+  KeyRound,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
@@ -28,7 +28,6 @@ export function AppHeader({
 }: AppHeaderProps) {
   const router = useRouter();
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [seeding, setSeeding] = useState(false);
 
   // Time-aware greeting
   const getGreeting = () => {
@@ -44,17 +43,10 @@ export function AppHeader({
     router.refresh();
   };
 
-  const handleSeedDemo = async () => {
-    setSeeding(true);
-    try {
-      await fetch("/api/seed", { method: "POST" });
-      router.refresh();
-      window.location.reload();
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setSeeding(false);
-    }
+  const handleLogoutAll = async () => {
+    await fetch("/api/auth/logout-all", { method: "POST" });
+    router.push("/login");
+    router.refresh();
   };
 
   return (
@@ -129,25 +121,32 @@ export function AppHeader({
                 </div>
 
                 <div className="py-1">
-                  <button
-                    type="button"
-                    onClick={handleSeedDemo}
-                    disabled={seeding}
+                  <Link
+                    href="/settings/api-keys"
+                    onClick={() => setShowUserMenu(false)}
                     className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900 rounded-lg transition-colors cursor-pointer"
                   >
-                    <Database className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>{seeding ? "Populating..." : "Reset Demo Data"}</span>
-                  </button>
+                    <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>API keys &amp; extension</span>
+                  </Link>
                 </div>
 
-                <div className="pt-1">
+                <div className="pt-1 space-y-0.5">
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900 rounded-lg transition-colors cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sign out</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogoutAll}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign out of all devices</span>
                   </button>
                 </div>
               </div>

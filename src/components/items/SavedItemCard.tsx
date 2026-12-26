@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { cn, formatTimeAgo, formatDuration } from "@/lib/utils";
+import { cn, formatTimeAgo, formatDuration, safeExternalUrl } from "@/lib/utils";
 import { ItemWithDetails } from "@/lib/services/items.service";
 import { StatusBadge, ItemStatus } from "@/components/ui/StatusBadge";
 import { TagBadge } from "@/components/ui/TagBadge";
@@ -174,7 +174,7 @@ export function SavedItemCard({
 
           {/* Open Original Link */}
           <a
-            href={item.url}
+            href={safeExternalUrl(item.url)}
             target="_blank"
             rel="noopener noreferrer"
             className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-200 transition-colors opacity-0 group-hover:opacity-100"
@@ -352,7 +352,7 @@ export function SavedItemCard({
               )}
 
               <a
-                href={item.url}
+                href={safeExternalUrl(item.url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="p-1 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/60 transition-colors"

@@ -66,9 +66,12 @@ async function initTables(client: any) {
         email TEXT UNIQUE NOT NULL,
         password_hash TEXT,
         image TEXT,
+        token_version INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
 
       CREATE TABLE IF NOT EXISTS saved_items (
         id TEXT PRIMARY KEY,
@@ -152,9 +155,16 @@ async function initTables(client: any) {
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         key_hash TEXT NOT NULL,
+        prefix TEXT NOT NULL DEFAULT '',
         name TEXT NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_used_at TIMESTAMPTZ,
+        expires_at TIMESTAMPTZ
       );
+
+      ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS prefix TEXT NOT NULL DEFAULT '';
+      ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ;
+      ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
 
       CREATE INDEX IF NOT EXISTS api_keys_user_idx ON api_keys(user_id);
     `);

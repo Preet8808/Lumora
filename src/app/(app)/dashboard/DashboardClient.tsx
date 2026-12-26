@@ -16,7 +16,7 @@ import {
   Bookmark,
   CheckCircle2,
 } from "lucide-react";
-import { formatDuration } from "@/lib/utils";
+import { formatDuration, safeExternalUrl } from "@/lib/utils";
 
 interface DashboardClientProps {
   initialContinueItems: ItemWithDetails[];
@@ -157,7 +157,7 @@ export function DashboardClient({
                       Details
                     </Link>
                     <a
-                      href={item.url}
+                      href={safeExternalUrl(item.url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-all shadow-md shadow-emerald-600/20 flex items-center gap-1.5 active:scale-95"
