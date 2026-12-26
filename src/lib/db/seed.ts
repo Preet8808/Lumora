@@ -7,6 +7,8 @@ import {
   collections,
   itemCollections,
   notes,
+  type ItemStatus,
+  type ItemType,
 } from "./schema";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
@@ -148,7 +150,26 @@ export async function seedDatabase() {
   const getColId = (name: string) => colList.find((c) => c.name === name)?.id;
 
   // 3. Create Realistic Demo Items
-  const itemsToCreate = [
+  const itemsToCreate: Array<{
+    url: string;
+    title: string;
+    description: string;
+    domain: string;
+    type: ItemType;
+    thumbnailUrl: string;
+    faviconUrl: string;
+    author: string;
+    duration: number;
+    stars?: number;
+    language?: string;
+    status: ItemStatus;
+    isFavorite: boolean;
+    progress: number;
+    savedAt: Date;
+    tagNames: string[];
+    colNames: string[];
+    note: string | null;
+  }> = [
     {
       url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
       title: "Building a Redis Clone From Scratch in C",
@@ -177,6 +198,8 @@ export async function seedDatabase() {
       faviconUrl: "https://www.google.com/s2/favicons?domain=github.com&sz=128",
       author: "shadcn",
       duration: 12,
+      stars: 82000,
+      language: "TypeScript",
       status: "WANT_TO_READ",
       isFavorite: true,
       progress: 0,
@@ -285,6 +308,8 @@ export async function seedDatabase() {
       faviconUrl: "https://www.google.com/s2/favicons?domain=github.com&sz=128",
       author: "vercel",
       duration: 15,
+      stars: 131000,
+      language: "TypeScript",
       status: "WANT_TO_READ",
       isFavorite: false,
       progress: 0,
@@ -309,6 +334,8 @@ export async function seedDatabase() {
       faviconUrl: itemData.faviconUrl,
       author: itemData.author,
       duration: itemData.duration,
+      stars: itemData.stars ?? null,
+      language: itemData.language ?? null,
       status: itemData.status,
       isFavorite: itemData.isFavorite,
       progress: itemData.progress,

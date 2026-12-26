@@ -17,6 +17,7 @@ export function CollectionsClient({ initialCollections }: CollectionsClientProps
   const [description, setDescription] = useState("");
   const [color, setColor] = useState("#6366f1");
   const [saving, setSaving] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const getIcon = (iconName: string | null) => {
     switch (iconName) {
@@ -40,22 +41,26 @@ export function CollectionsClient({ initialCollections }: CollectionsClientProps
     if (!name.trim()) return;
 
     setSaving(true);
+    setCreateError(null);
     try {
       const res = await fetch("/api/collections", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), description: description.trim(), color }),
       });
+      const data = await res.json().catch(() => ({}));
 
       if (res.ok) {
-        const data = await res.json();
         setCollections([...collections, { ...data.collection, itemCount: 0 }]);
         setName("");
         setDescription("");
         setIsCreating(false);
+      } else {
+        setCreateError(typeof data.error === "string" ? data.error : "Failed to create collection");
       }
     } catch (e) {
       console.error(e);
+      setCreateError("Failed to create collection");
     } finally {
       setSaving(false);
     }
@@ -126,6 +131,12 @@ export function CollectionsClient({ initialCollections }: CollectionsClientProps
               className="w-full px-3 py-2 rounded-xl bg-zinc-950/80 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
+
+          {createError && (
+            <p className="text-xs text-red-400" role="alert">
+              {createError}
+            </p>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <button

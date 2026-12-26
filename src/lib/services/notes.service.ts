@@ -1,12 +1,19 @@
-import { getDb } from "@/lib/db";
+import { getDb, type DbClient } from "@/lib/db";
 import { notes, savedItems, type Note } from "@/lib/db/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { ValidationError } from "./errors";
 
-export async function getItemNote(itemId: string, userId: string): Promise<Note | null> {
-  const db = await getDb();
+export const NOTE_MAX_LENGTH = 10_000;
 
-  // Verify item ownership
+export async function getItemNote(
+  itemId: string,
+  userId: string,
+  client?: DbClient
+): Promise<Note | null> {
+  const db = client ?? (await getDb());
+
+  // Verify item ownership before reading anything attached to it.
   const [item] = await db
     .select({ id: savedItems.id })
     .from(savedItems)
@@ -19,54 +26,54 @@ export async function getItemNote(itemId: string, userId: string): Promise<Note 
     .select()
     .from(notes)
     .where(eq(notes.itemId, itemId))
-    .orderBy(desc(notes.updatedAt))
     .limit(1);
 
   return note || null;
 }
 
-export async function upsertItemNote(itemId: string, userId: string, content: string): Promise<Note | null> {
-  const db = await getDb();
+/**
+ * Creates or replaces the single note for an owned item. `notes.item_id` is
+ * unique, so the upsert targets that column and cannot create duplicates under
+ * concurrent saves.
+ */
+export async function upsertItemNote(
+  itemId: string,
+  userId: string,
+  content: string,
+  client?: DbClient
+): Promise<Note | null> {
+  const normalized = content.trim();
+  if (!normalized) throw new ValidationError("Note content cannot be empty");
+  if (normalized.length > NOTE_MAX_LENGTH) throw new ValidationError("Note is too long");
 
-  // Verify item ownership
+  const db = client ?? (await getDb());
+
   const [item] = await db
     .select({ id: savedItems.id })
     .from(savedItems)
     .where(and(eq(savedItems.id, itemId), eq(savedItems.userId, userId)))
     .limit(1);
 
-  if (!item) {
-    return null;
-  }
+  if (!item) return null;
 
-  const [existingNote] = await db
-    .select()
-    .from(notes)
-    .where(eq(notes.itemId, itemId))
-    .limit(1);
-
-  if (existingNote) {
-    const [updated] = await db
-      .update(notes)
-      .set({
-        content,
-        updatedAt: new Date(),
-      })
-      .where(eq(notes.id, existingNote.id))
-      .returning();
-    return updated;
-  }
-
-  const [created] = await db
+  const now = new Date();
+  const [saved] = await db
     .insert(notes)
     .values({
       id: randomUUID(),
       itemId,
-      content,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      content: normalized,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: notes.itemId,
+      set: {
+        content: normalized,
+        updatedAt: now,
+      },
     })
     .returning();
 
-  return created;
+  return saved;
 }

@@ -1,13 +1,13 @@
 # Lumora — Save It For Later
 
-> **A personal second-brain inbox for the internet.**
+> **A personal second-brain inbox for the internet.**  
 > *Save anything. Organize automatically. Find it when you need it.*
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-savewithlumora.vercel.app-6366f1?style=for-the-badge&logo=vercel&logoColor=white)](https://savewithlumora.vercel.app)
 [![Database](https://img.shields.io/badge/Database-Neon%20Postgres-00e599?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech)
 [![Next.js 16](https://img.shields.io/badge/Framework-Next.js%2016-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org)
 
-🌐 **Live Application:** [**https://savewithlumora.vercel.app**](https://savewithlumora.vercel.app)
+🌐 **Live Application:** [**https://savewithlumora.vercel.app**](https://savewithlumora.vercel.app)  
 *Try it instantly without setup! Sign up for free or launch the 1-click seeded demo workspace directly from the login screen.*
 
 ![Lumora Banner](https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&auto=format&fit=crop&q=80)
@@ -118,8 +118,8 @@ Lumora allows you to save any URL from the internet in seconds, automatically ex
 - **Frontend**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Lucide Icons, `next-themes` (Dark & Light theme support).
 - **Backend**: Next.js Server Actions & API Route Handlers, Zod schema validation.
 - **Database & ORM**: PostgreSQL with Drizzle ORM.
-  - **Zero-Config Local Development**: Embedded PGlite fallback in `.data/pglite` (requires zero local Postgres installation or credentials).
-  - **Production**: Seamless connection to Neon, Supabase, AWS RDS, or self-hosted PostgreSQL via `DATABASE_URL`.
+  - **Zero-Config Local Development**: Embedded PGlite in `.data/pglite` (requires zero local Postgres installation or credentials); schema is applied from the committed Drizzle migrations in `drizzle/`.
+  - **Production**: PostgreSQL (Neon, Supabase, AWS RDS, or self-hosted) via `DATABASE_URL`. `DATABASE_URL` is required in production — the server refuses to start without it and never falls back to PGlite.
 - **Authentication**: JWT session tokens signed with `jose` and stored in `httpOnly`, `sameSite: 'lax'` secure cookies with `bcryptjs` password hashing.
 - **Metadata Extraction**: Cheerio HTML parser with domain-specific oEmbed/API handlers and SSRF IP blacklist filters.
 
@@ -154,13 +154,18 @@ NEXT_PUBLIC_APP_URL="http://localhost:3000"
 # DATABASE_URL="postgresql://postgres:password@localhost:5432/lumora"
 ```
 > `AUTH_SECRET` is required: the server refuses to start with a missing, short or placeholder secret, and never falls back to a hardcoded key.
-*(Note: If `DATABASE_URL` is omitted, Lumora automatically uses embedded PGlite in `.data/pglite/`, so you can run instantly without installing Postgres).*
+*(Note: If `DATABASE_URL` is omitted in local development, Lumora automatically uses embedded PGlite in `.data/pglite/`, so you can run instantly without installing Postgres).*
 
 ### 3. Seed Realistic Demo Data
-Populate realistic YouTube videos, GitHub repos, technical articles, tags, collections, and progress values:
+Populate realistic YouTube videos, GitHub repos, technical articles, tags, collections, and progress values (applies pending migrations first):
 ```bash
 npm run db:seed
 ```
+For an existing database without seeding demo data, apply migrations only:
+```bash
+npm run db:migrate
+```
+After editing `src/lib/db/schema.ts`, generate a new migration with `npm run db:generate`. Rollback SQL for the initial migration lives in `drizzle/down/`.
 
 Demo Accounts:
 - **Primary Demo**: `demo@lumora.app` | Password: `password123` (Alex Chen)
@@ -208,11 +213,12 @@ The application is deployed and accessible globally:
 ### Deploying Your Own Instance (Vercel + Neon)
 1. Create a database on [Neon](https://neon.tech).
 2. Copy your pooled connection string (`postgresql://username:password@ep-xyz-pooler.../neondb?sslmode=require`).
-3. Push schema to your database:
+3. Apply the committed migrations to your database:
    ```bash
    $env:DATABASE_URL="your_neon_connection_string"
-   npx drizzle-kit push
-   npm run db:seed  # (Optional: seeds sample bookmarks and demo users)
+   npm run db:migrate
+   # Local/dev only (refuses to run with NODE_ENV=production):
+   # npm run db:seed
    ```
 4. Deploy to Vercel:
    - Push repository to GitHub.

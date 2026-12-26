@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { createItem, getItems, getStats } from "@/lib/services/items.service";
 import { isSafeUrl, toHttpUrl } from "@/lib/metadata/ssrf";
-import { rateLimited, serverError } from "@/lib/api/http";
+import { handleServiceError, rateLimited } from "@/lib/api/http";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
+import { ITEM_STATUSES, ITEM_TYPES } from "@/lib/db/schema";
 import { z } from "zod";
 
 const createItemSchema = z.object({
@@ -12,17 +13,32 @@ const createItemSchema = z.object({
   description: z.string().max(2000, "Description is too long").optional(),
   // Accepted for backward compatibility but ignored: the server derives it from the URL.
   domain: z.string().max(255).optional(),
-  type: z.string().max(30).optional(),
+  type: z.enum(ITEM_TYPES).optional(),
   thumbnailUrl: z.string().max(2048).nullable().optional(),
   faviconUrl: z.string().max(2048).nullable().optional(),
   author: z.string().max(200).nullable().optional(),
   duration: z.number().int().min(0).max(100_000).nullable().optional(),
-  status: z.enum(["INBOX", "WANT_TO_READ", "IN_PROGRESS", "FINISHED", "ARCHIVED"]).optional(),
+  stars: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  language: z.string().max(50).nullable().optional(),
+  status: z.enum(ITEM_STATUSES).optional(),
   isFavorite: z.boolean().optional(),
   tagIds: z.array(z.string().max(100)).max(50).optional(),
   tagNames: z.array(z.string().trim().max(50)).max(20).optional(),
   collectionIds: z.array(z.string().max(100)).max(50).optional(),
   note: z.string().max(10_000, "Note is too long").optional(),
+});
+
+const listQuerySchema = z.object({
+  status: z.enum(ITEM_STATUSES).optional(),
+  favorite: z.enum(["true", "false"]).optional(),
+  type: z.enum(ITEM_TYPES).optional(),
+  tagId: z.string().max(100).optional(),
+  collectionId: z.string().max(100).optional(),
+  domain: z.string().max(255).optional(),
+  sortBy: z.enum(["savedAt", "title", "progress"]).default("savedAt"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
 });
 
 const MAX_CREATES_PER_MINUTE = 60;
@@ -35,38 +51,31 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const status = searchParams.get("status") || undefined;
-    const isFavoriteParam = searchParams.get("favorite");
-    const isFavorite = isFavoriteParam !== null ? isFavoriteParam === "true" : undefined;
-    const type = searchParams.get("type") || undefined;
-    const tagId = searchParams.get("tagId") || undefined;
-    const collectionId = searchParams.get("collectionId") || undefined;
-    const domain = searchParams.get("domain") || undefined;
-    const sortByParam = searchParams.get("sortBy");
-    const sortBy = sortByParam === "title" || sortByParam === "progress" ? sortByParam : "savedAt";
-    const sortOrder = searchParams.get("sortOrder") === "asc" ? "asc" : "desc";
-    const limit = searchParams.get("limit") ? parseInt(searchParams.get("limit")!, 10) : undefined;
-    const offset = searchParams.get("offset") ? parseInt(searchParams.get("offset")!, 10) : undefined;
+    const parsed = listQuerySchema.safeParse(Object.fromEntries(searchParams));
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+    }
 
+    const query = parsed.data;
     const items = await getItems({
       userId: session.id,
-      status,
-      isFavorite,
-      type,
-      tagId,
-      collectionId,
-      domain,
-      sortBy,
-      sortOrder,
-      limit,
-      offset,
+      status: query.status,
+      isFavorite: query.favorite !== undefined ? query.favorite === "true" : undefined,
+      type: query.type,
+      tagId: query.tagId,
+      collectionId: query.collectionId,
+      domain: query.domain,
+      sortBy: query.sortBy,
+      sortOrder: query.sortOrder,
+      limit: query.limit,
+      offset: query.offset,
     });
 
     const stats = await getStats(session.id);
 
     return NextResponse.json({ items, stats });
   } catch (error) {
-    return serverError("GET items error", error);
+    return handleServiceError("GET items error", error);
   }
 }
 
@@ -106,7 +115,7 @@ export async function POST(req: NextRequest) {
     const normalizedUrl = safeCheck.url.toString();
     const derivedDomain = safeCheck.url.hostname.replace(/^www\./, "");
 
-    const item = await createItem({
+    const { item, duplicate } = await createItem({
       ...itemInput,
       url: normalizedUrl,
       domain: derivedDomain,
@@ -115,8 +124,11 @@ export async function POST(req: NextRequest) {
       userId: session.id,
     });
 
-    return NextResponse.json({ success: true, item }, { status: 201 });
+    return NextResponse.json(
+      { success: true, duplicate, item },
+      { status: duplicate ? 200 : 201 }
+    );
   } catch (error) {
-    return serverError("POST items error", error);
+    return handleServiceError("POST items error", error);
   }
 }

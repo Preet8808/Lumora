@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { ServiceError } from "@/lib/services/errors";
+
+export { isUniqueViolation } from "@/lib/db/errors";
 
 /**
  * Logs the real error server-side and returns a generic response so internal
@@ -7,6 +10,17 @@ import { NextResponse } from "next/server";
 export function serverError(context: string, error: unknown): NextResponse {
   console.error(`${context}:`, error);
   return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+}
+
+/**
+ * Maps expected service-layer failures (validation, not found, conflict) to
+ * their HTTP responses; anything unexpected falls through to `serverError`.
+ */
+export function handleServiceError(context: string, error: unknown): NextResponse {
+  if (error instanceof ServiceError) {
+    return NextResponse.json({ error: error.message }, { status: error.status });
+  }
+  return serverError(context, error);
 }
 
 export function rateLimited(
@@ -20,11 +34,4 @@ export function rateLimited(
       headers: { "Retry-After": String(Math.max(1, retryAfterSeconds)) },
     }
   );
-}
-
-/** Type guard for Postgres unique violation errors. */
-export function isUniqueViolation(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const err = error as { code?: unknown; cause?: { code?: unknown } };
-  return err.code === "23505" || err.cause?.code === "23505";
 }

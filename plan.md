@@ -8,19 +8,19 @@
 - **Clone path:** `C:\Users\ADMIN\AppData\Local\Temp\opencode\Lumora` (baseline commit `702428a`)
 - **Stack:** Next.js 16 / React 19 / TypeScript / Tailwind v4 / Drizzle + Neon Postgres (PGlite locally)
 - **Baseline verified:** `tsc` pass, `next build` pass, `npm run lint` fails (62 errors, 38 warnings)
-- **Current branch:** `fix/pr1-security`
+- **Current branch:** `fix/pr1-security` — PR1 and PR2 are separate commits on this branch (repo-local git identity `Preet8808`; not pushed yet)
 - **Last updated:** 2026-12-26
 
 ---
 
 ## PR Progress Overview
 
-**Overall: 1 / 7 PRs completed**
+**Overall: 2 / 7 PRs completed**
 
 | PR | Scope | Status | Gate | Notes |
 |---|---|---|---|---|
-| **PR1** | Phase 1 — Critical security | ✅ **Completed** | SSRF/auth unit + API tests, manual abuse checks | 106 unit tests, 24 API security checks, 10/10 E2E pass, build/tsc pass. Lint improved 62 → 44 errors (touched files clean). **Uncommitted** — git identity not configured. |
-| **PR2** | Phases 2 + 3 — Authorization, data integrity, DB layer & migrations | ⏳ Pending | Migration up/down on ephemeral PG, tenant-isolation tests | Needs decisions 2 (prod DB) and 3 (duplicate-save policy). |
+| **PR1** | Phase 1 — Critical security | ✅ **Completed** | SSRF/auth unit + API tests, manual abuse checks | 106 unit tests, 24 API security checks, 10/10 E2E pass, build/tsc pass. Lint improved 62 → 44 errors (touched files clean). **Committed** as the PR1 commit on `fix/pr1-security`. |
+| **PR2** | Phases 2 + 3 — Authorization, data integrity, DB layer & migrations | ✅ **Completed** | Migration up/down on ephemeral PG, tenant-isolation tests | 123 unit tests (7 files), 29 API security/data-integrity checks, 10/10 E2E (dev), build with zero env + tsc pass. Lint 44 → 3 errors (all PR2-touched files error-free). Decisions 2/3/5 recorded. Migration up/down verified on ephemeral PGlite (no local Postgres/Neon available). **Committed** as a separate PR2 commit on `fix/pr1-security`. |
 | **PR3** | Phase 5 — Performance, pagination, search | ⏳ Pending | Query-count sanity, pagination correctness tests | — |
 | **PR4** | Phases 4 + 6 — Metadata correctness, code quality, tests, CI | ⏳ Pending | CI green, lint 0 errors | — |
 | **PR5** | Phase 7 — Neo-brutalist tokens + shared components + shell | ⏳ Pending | Screenshot checkpoint sign-off | Needs redesign micro-decisions + token approval. |
@@ -37,16 +37,22 @@
 - Themes: **light + dark toggle** retained (fix current hardcoded-dark bug)
 - Layout: **reskin same layout/structure/routes** — no IA or route restructuring
 - Visual direction: **neo-brutalist style of the reference pic received 2026-12-26** (`D:\Downloads\IMG_20261021_163004_290.jpg`) — applied **separately for desktop and mobile**: same tokens/language, different layouts per breakpoint (see Phase 7). Approximate hex values read from a photo, to be confirmed at the token-approval checkpoint.
+- **Decision 2 (PR2, recommended default):** Production DB = PostgreSQL/Neon via `DATABASE_URL`; PGlite is local-dev only. `assertServerEnv()` (`src/lib/env.ts`) + `getDb()` + `runMigrations()` refuse production without `DATABASE_URL` (server exits at boot), and a bad/unreachable `DATABASE_URL` surfaces its error (no fallback).
+- **Decision 3 (PR2, recommended default):** Duplicate save on `(user_id, url)` returns the **existing item untouched** — `200 { success: true, duplicate: true, item }` (201 for new items); never overwrites user-curated title/notes/tags/status/favorite.
+- **Decision 5 (PR2, recommended default):** Persist GitHub `stars` + `language`: `saved_items.stars INTEGER`, `saved_items.language TEXT` (optional `extra` JSONB not added).
+- **Collection naming (PR2):** collection names are unique per user, case-insensitively (`collections_user_name_unique(user_id, lower(name))`); duplicates return `409`.
+- **Lifecycle rule (PR2):** `FINISHED ⇒ progress = 100`; setting `progress = 100` without an explicit status ⇒ `FINISHED`; lowering progress on a FINISHED item reopens it (`IN_PROGRESS` if > 0, else `WANT_TO_READ`); explicit non-FINISHED statuses are respected (e.g. `ARCHIVED` keeps progress 100).
+- **Fake durations (PR2 → PR4):** extractor still returns placeholder durations (15/10/8/5) for some types; schema/API accept `null` and Phase 4 removes the placeholders (explicitly out of PR2 scope).
 
-### Open decisions
+### Decisions tracker
 
 | # | Decision | Status | Notes / recommendation |
 |---|---|---|---|
 | 1 | Reference picture received; remaining redesign micro-decisions at Phase 7 checkpoint | ⏳ Open until PR5 | Dark-theme derivation sign-off, mobile bottom-nav vs drawer, NEW-badge recency window (plan default N=7). |
-| 2 | Production DB: keep Neon + `DATABASE_URL`, PGlite dev-only? | ⚠️ Needed for PR2 | Recommended: yes. |
-| 3 | Duplicate-save policy on `(user_id, url)`: reject 409 vs return existing | ⚠️ Needed for PR2 | Recommended: return existing / update. |
+| 2 | Production DB: keep Neon + `DATABASE_URL`, PGlite dev-only? | ✅ Decided in PR2 | Yes — enforced in `assertServerEnv()` / `getDb()` / `runMigrations()`; production startup exits without `DATABASE_URL`. |
+| 3 | Duplicate-save policy on `(user_id, url)`: reject 409 vs return existing | ✅ Decided in PR2 | Return existing item untouched (`200`, `duplicate: true`); unique index `saved_items_user_url_unique`. |
 | 4 | Rate limiting: in-memory (single instance only) vs hosted KV (Upstash) | ⏳ Open (PR1 used swappable in-memory limiter) | Hosted KV needed for serverless correctness. |
-| 5 | GitHub stars/language: add columns and persist vs drop claimed feature | ⏳ Open (needed for PR2 migrations / Phase 4) | Recommended: persist. |
+| 5 | GitHub stars/language: add columns and persist vs drop claimed feature | ✅ Decided in PR2 | Persist (`saved_items.stars`, `saved_items.language`); extractor values now stored by create + extension routes. |
 | 6 | Demo accounts in production: remove entirely, seed only locally | ⏳ Recommended; code-side guard shipped in PR1 | Manual prod purge tracked in PR7. |
 
 ---
@@ -77,28 +83,32 @@
 
 **PR1 files/highlights:** `src/lib/env.ts`, `src/instrumentation.ts`, `src/lib/auth/session.ts`, `src/lib/security/{rate-limit,api-key}.ts`, `src/lib/metadata/{ssrf,safe-fetch}.ts`, `src/lib/api/http.ts`, `src/lib/services/api-keys.service.ts`, `src/app/api/api-keys/`, `src/app/api/auth/logout-all/`, `src/app/(app)/settings/api-keys/`, `next.config.ts`, `scripts/test-security.mjs`, Vitest setup (`vitest.config.mts`, 5 test files).
 
-**Note for deploy:** real Postgres/Neon needs the new columns before PR1 code runs: `users.token_version INTEGER NOT NULL DEFAULT 0`, `api_keys.prefix`, `api_keys.last_used_at`, `api_keys.expires_at`. PGlite dev DB auto-ALTERs; proper Drizzle migrations land in PR2.
+**Note for deploy:** real Postgres/Neon needs the PR1 columns (`users.token_version`, `api_keys.prefix`, `api_keys.last_used_at`, `api_keys.expires_at`). **Superseded in PR2:** `drizzle/0000_init.sql` adds them (and `saved_items.stars`/`language`) idempotently to existing databases; apply with `npm run db:migrate` before deploying.
 
 ---
 
-## Phase 2 — Authorization & data integrity (P0/P1, M) — PR2 (with Phase 3 migrations) — ⏳ Pending
+## Phase 2 — Authorization & data integrity (P0/P1, M) — PR2 (with Phase 3 migrations) — ✅ Completed
 
-- [ ] 1. **Ownership checks on every link:** validate `tagIds`/`collectionIds` belong to caller in `createItem`/`updateItem`; `bulkAddTag` must verify every `itemId` belongs to caller. Shared `assertOwned*` helpers in services.
-- [ ] 2. **Fix cross-tenant counts:** `getUserTags`/`getUserCollections` count queries must join/filter by that user's items only.
-- [ ] 3. **Transactions:** wrap create/update/bulk multi-writes in `db.transaction` (remove partial-write orphans).
-- [ ] 4. **Constraints via migration:** unique `tags(user_id, lower(name))`; unique `notes(item_id)` (merge duplicates keeping latest, fix upsert); unique `saved_items(user_id, url)` per decision 3; pgEnum/check constraints for `status`, `type`, `progress 0–100`; decide unique collection name per user.
-- [ ] 5. **Honest results:** deletes/bulk use `returning()` actual counts; 404 when nothing matched/deleted.
-- [ ] 6. **Lifecycle invariants:** define status↔progress rules (e.g. FINISHED ⇒ progress=100; progress=100 ⇒ FINISHED prompt) and enforce in service + UI.
+- [x] 1. **Ownership checks on every link:** shared `assertOwnedItemIds` / `assertOwnedTagIds` / `assertOwnedCollectionIds` (`src/lib/services/ownership.ts`). `createItem` and `updateItem` validate every supplied `tagIds`/`collectionIds` inside the transaction; `bulkAddTag` requires the tag to be owned by the caller and every target item to belong to the caller (all-or-nothing, rollback on failure). Violations return 400 (tag/collection on item, item batch) or 404 (foreign tag on bulk addTag) with generic messages.
+- [x] 2. **Fix cross-tenant counts:** `getUserTags` / `getUserCollections` / `getCollectionById` count only links whose `saved_items.user_id` equals the caller; detail/item views join tags/collections filtered by owner, so simulated legacy cross-tenant links never leak into counts or item details.
+- [x] 3. **Transactions:** `createItem` (duplicate check, tag/collection ownership, item insert, link rows, note) and `updateItem` (ownership checks, lifecycle update, link replacement) run in `db.transaction`; failed validation rolls back with no partial rows.
+- [x] 4. **Constraints via migration:** `saved_items_user_url_unique(user_id, url)`, `tags_user_name_unique(user_id, lower(name))`, `collections_user_name_unique(user_id, lower(name))`, `notes_item_unique(item_id)`, `api_keys_key_hash_unique(key_hash)`; CHECK constraints `saved_items_status_check` (enum values), `saved_items_type_check`, `saved_items_progress_check` (0–100), `saved_items_duration_check` (null or ≥0). Legacy migration normalizes invalid values and dedupes (tags/collections keep oldest + re-point link tables; notes keep latest `updated_at`; saved_items keep latest `updated_at` with link re-pointing; api_keys keep oldest). Notes upsert uses `onConflictDoUpdate` on `notes.item_id`; tag creation is idempotent case-insensitively, collection create/rename returns 409 on case-insensitive duplicates.
+- [x] 5. **Honest results:** item/tag/collection deletes use `.returning()` and return `false` when nothing matched → routes return 404; bulk delete/status use actual `.returning()` counts (404 when 0 matched); bulk addTag reports actual newly linked count (idempotent 200 + `affectedCount`); `createTag` responds 201 created / 200 existing.
+- [x] 6. **Lifecycle invariants:** `applyLifecycle()` in `items.service.ts` (unit-tested): `FINISHED ⇒ progress 100`; `progress=100` without explicit status ⇒ `FINISHED`; lowering progress on FINISHED reopens (`IN_PROGRESS`/`WANT_TO_READ`); explicit non-FINISHED status respected. Enforced on create (FINISHED starts at 100), PATCH, and bulk status; UI optimistic updates (`InboxClient`, `ItemDetailClient`, `QuickSaveModal` metadata) mirror the same rule.
 
 ---
 
-## Phase 3 — Database layer (P1, M) — PR2 foundation — ⏳ Pending
+## Phase 3 — Database layer (P1, M) — PR2 foundation — ✅ Completed
 
-- [ ] 1. Typed DB client: remove `any` Proxy in `src/lib/db/index.ts`; singleton *promise* to prevent concurrent duplicate PGlite/pool creation; explicit pool config.
-- [ ] 2. **No silent fallback in production:** invalid/unreachable `DATABASE_URL` must fail loudly; PGlite only when explicitly allowed (dev).
-- [ ] 3. **Real migrations:** `drizzle-kit generate` initial migration, commit `drizzle/`; deploy with `drizzle-kit migrate`; remove hand-written `initTables` DDL duplication; add `db:generate`/`db:migrate` scripts.
-- [ ] 4. `updated_at` via `$onUpdate`/trigger everywhere.
-- [ ] 5. Add `stars`, `language` (+ optional `extra` JSONB) columns if decision 5 = persist; stop storing fake durations (see Phase 4).
+- [x] 1. **Typed DB client:** rewrote `src/lib/db/index.ts` — exports `DbClient = PgDatabase<PgQueryResultHKT, typeof schema>`, globalThis-cached singleton *promise* (`__lumoraDbPromise`, cleared on failure), explicit postgres-js pool options (`DATABASE_POOL_MAX` default 10, `DATABASE_IDLE_TIMEOUT` 20s, `DATABASE_CONNECT_TIMEOUT` 10s). Removed the untyped `any` Proxy and unused `initTables` DDL.
+- [x] 2. **No silent fallback in production:** `DATABASE_URL` present → postgres-js only, errors surface (verified: unreachable URL → 500 generic + `ECONNREFUSED` server log, no PGlite fallback). Production without `DATABASE_URL` → `assertServerEnv()` exits at boot (`next start` verified exit 1) and `getDb()`/`runMigrations()` throw. Missing `DATABASE_URL` outside production → embedded PGlite at `PGLITE_DATA_DIR` or `.data/pglite`, auto-migrated. `npm run build` still passes with no `AUTH_SECRET`/`DATABASE_URL`.
+- [x] 3. **Real migrations:** `drizzle.config.ts` + `drizzle-kit generate` produced `drizzle/0000_init.sql` + `meta/` (8 tables, indexes, FKs, CHECKs). Migration hand-hardened to be idempotent for fresh and legacy databases (includes PR1 columns, value normalization, dedupe + link re-pointing before unique indexes). Rollback SQL in `drizzle/down/0000_init.down.sql` (outside the journal). `runMigrations()` (`src/lib/db/migrate.ts`) uses postgres-js migrator with `DATABASE_URL`, else PGlite (dev only); CLI runners load `.env.local`/`.env`; `db:generate` and `db:migrate` scripts added, `db:push` removed; `db:seed` now migrates first. README + `.env.example` updated.
+- [x] 4. **`updated_at`:** `$onUpdate(() => new Date())` added to `users.updatedAt`, `savedItems.updatedAt`, `collections.updatedAt`, `notes.updatedAt`; services that build explicit update payloads also set `updatedAt` explicitly; `notes` upsert updates `updatedAt`.
+- [x] 5. **`stars` + `language`:** `saved_items.stars INTEGER` and `saved_items.language TEXT` added (schema + migration + seed sample values); `/api/items` create schema + `createItem` + extension save + `QuickSaveModal` now carry extractor `stars`/`language`. Optional `extra` JSONB not added. Fake extractor durations intentionally left for Phase 4 (see note above).
+
+**PR2 files/highlights:** `src/lib/db/{schema.ts,index.ts,migrate.ts,migrate-runner.ts,load-env.ts,errors.ts,seed.ts,seed-runner.ts}`, `drizzle/{0000_init.sql,down/0000_init.down.sql,meta/*}`, `src/lib/services/{ownership.ts,errors.ts,items.service.ts,tags.service.ts,collections.service.ts,notes.service.ts,search.service.ts}`, `src/lib/api/http.ts` (`handleServiceError`), all `/api/items/*`, `/api/collections/*`, `/api/tags/*`, `/api/search`, `/api/dashboard`, `/api/v1/extension/save` routes, `src/lib/env.ts` (+ production `DATABASE_URL` check), UI lifecycle/dedupe handling (`InboxClient`, `ItemDetailClient`, `TagsClient`, `CollectionsClient`, `QuickSaveModal`), `src/lib/db/{migrations,test-utils}.test.ts`, `src/lib/services/tenancy.test.ts`, `scripts/test-app.mjs`, `scripts/test-security.mjs`.
+
+**Note for deploy (PR2):** no local PostgreSQL/Docker/Neon was available, so the migration gate was verified on ephemeral in-memory PGlite (which executes the committed SQL): fresh up → re-run no-op → down → up, plus a legacy-schema upgrade fixture with duplicate tags/collections/notes/items/API-key hashes and invalid enum/progress/duration values. Apply `npm run db:migrate` to the real Neon/Postgres database before deploying this code (tracked with deploy smoke in PR7).
 
 ---
 
@@ -106,7 +116,7 @@
 
 - [ ] 1. Exact host matching (`hostname === "youtube.com" || endsWith(".youtube.com")`, same for GitHub/Reddit) — fix `domain.includes(...)` spoofs like `youtube.com.evil.com`.
 - [ ] 2. YouTube: parse video IDs from `/watch`, `/shorts/`, `/live/`, `/embed/`, `youtu.be`; GitHub: only treat `/owner/repo` routes as repos; Reddit: `old.`/`www.` variants.
-- [ ] 3. Durations: `null` when unknown (never fake 15/10/8); reading-time estimate labelled as estimate and excluded from "Quick Wins" unless known. Optional `GITHUB_TOKEN` env for API rate limits; handle 403 gracefully.
+- [ ] 3. Durations: `null` when unknown (never fake 15/10/8); reading-time estimate labelled as estimate and excluded from "Quick Wins" unless known. Optional `GITHUB_TOKEN` env for API rate limits; handle 403 gracefully. *(PR2 note: extractor still emits placeholder durations 15/10/8/5; schema/API now accept `null` — remove placeholders here.)*
 
 ---
 
@@ -203,7 +213,7 @@ Design language from the reference pic (neo-brutalism). Same routes, features, h
 | PR | Contents | Gate | Status |
 |---|---|---|---|
 | PR1 | Phase 1 security | SSRF/auth unit+API tests, manual abuse checks | ✅ Completed |
-| PR2 | Phases 2+3 (migrations, constraints, transactions, authz) | Migration up/down on ephemeral PG, tenant-isolation tests | ⏳ Pending |
+| PR2 | Phases 2+3 (migrations, constraints, transactions, authz) | Migration up/down on ephemeral PG, tenant-isolation tests | ✅ Completed |
 | PR3 | Phase 5 perf/pagination/search | Query-count sanity, pagination correctness tests | ⏳ Pending |
 | PR4 | Phases 4+6 (metadata, lint 0, tests, CI) | CI green, lint 0 errors | ⏳ Pending |
 | PR5 | Phase 7 tokens + shared components + shell | Screenshot sign-off (checkpoint) | ⏳ Pending |
@@ -220,12 +230,12 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
 - [x] Unauthenticated seed/demo access impossible in production; demo login dev-flagged only *(PR1; manual purge of existing prod demo users tracked in PR7)*
 - [x] SSRF test suite: DNS-to-private, redirects-to-private, encoded IPs, IPv6, oversize bodies all blocked *(PR1: unit + API checks)*
 - [x] `javascript:`/`data:` URLs rejected on all create paths; only http/https stored *(PR1)*
-- [ ] Cross-tenant tag/collection/item linking rejected; counts user-scoped; isolation tests pass *(PR2)*
-- [ ] Migrations committed; fresh DB boots from migrations alone; prod never falls back to PGlite silently *(PR2)*
+- [x] Cross-tenant tag/collection/item linking rejected; counts user-scoped; isolation tests pass *(PR2: `tenancy.test.ts` + `test-security.mjs` §9)*
+- [x] Migrations committed; fresh DB boots from migrations alone; prod never falls back to PGlite silently *(PR2: `drizzle/0000_init.sql` + down SQL; fresh/legacy up-down-up tests on ephemeral PGlite; prod refuses to boot without `DATABASE_URL`, unreachable `DATABASE_URL` fails loudly. Real Neon migration application still pending deploy — PR7)*
 - [ ] Pagination correct under tag/collection filters; limits clamped; stats/search SQL-based *(PR3)*
-- [ ] Lint 0 errors; CI green; no `error.message` leakage to clients *(PR1: no client `error.message` leakage done; lint currently 44 errors / 36 warnings and CI not set up yet — PR4)*
+- [ ] Lint 0 errors; CI green; no `error.message` leakage to clients *(PR1: no client `error.message` leakage done. PR2: lint 62 → 3 errors / 38 → 28 warnings; all PR2-touched files error-free; remaining 3 errors are pre-existing in `SearchCommandModal.tsx` + `ThemeToggle.tsx` → PR4; CI not set up yet → PR4)*
 - [ ] Whole app reskinned to reference pic (neo-brutalist tokens, folder-tab cards, yellow primary) in light + dark, with separate desktop and mobile layouts per Phase 7.3/7.4, same routes/features, screenshot matrix (1440/768/390px) approved *(PR5/PR6)*
-- [ ] README/env/deploy docs match reality; prod secret rotated, demo users purged *(PR7; README env + `.env.example` started in PR1)*
+- [ ] README/env/deploy docs match reality; prod secret rotated, demo users purged *(PR1/PR2 updated README env + `.env.example` + migration workflow; final docs, prod secret rotation and demo purge in PR7)*
 
 ---
 
@@ -233,7 +243,7 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
 
 ### PR1 — Phase 1 security — ✅ Completed (2026-12-26)
 
-- Branch: `fix/pr1-security` (based on `main` @ `702428a`). **Not yet committed** — no git `user.name`/`user.email` configured in this repo.
+- Branch: `fix/pr1-security` (based on `main` @ `702428a`). Committed as the PR1 commit (repo-local git identity `Preet8808`).
 - **Implementation:** fail-fast env (`src/lib/env.ts` + `src/instrumentation.ts`), seeding/demo lockdown, SSRF hardening (`ssrf.ts`, `safe-fetch.ts`, `extractor.ts`), URL scheme allowlist + safe link rendering, rate limiting + lockout + password policy, session DB verification + `tokenVersion` + logout-all, hashed API keys + settings UI, security headers, error hygiene.
 - **Verification:**
   - `npx tsc --noEmit` ✅
@@ -245,6 +255,21 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
 - **Local setup:** `.env.local` created with generated `AUTH_SECRET` + `ENABLE_DEMO_LOGIN="true"` (gitignored); `.data/pglite` freshly seeded.
 - **Caveats / follow-ups:** in-memory rate limiter is per instance (decision 4); DNS is re-resolved by `fetch` after validation (theoretical rebinding TOCTOU); register still returns 409 on duplicate emails (rate-limited); real Postgres needs new columns applied before deploy/PR2 migrations.
 
-### PR2 — Phases 2 + 3 — ⏳ Pending
+### PR2 — Phases 2 + 3 (authorization, data integrity, DB layer & migrations) — ✅ Completed (2026-12-26)
 
-_To be filled when completed._
+- Branch: `fix/pr1-security` — committed as a separate PR2 commit on top of the PR1 commit.
+- **Decisions applied (recommended defaults, recorded above):** 2 = Neon/Postgres via `DATABASE_URL`, PGlite dev-only; 3 = duplicate save returns existing item untouched (`200`, `duplicate: true`); 5 = persist `stars`/`language`; collections unique per user case-insensitively (409 on duplicates).
+- **Schema/migrations:** `src/lib/db/schema.ts` — typed `ItemStatus`/`ItemType` arrays, `stars`/`language` columns, `$onUpdate` on `updatedAt` columns, CHECK constraints (`status`, `type`, `progress` 0–100, `duration` null or ≥0), unique indexes (`saved_items_user_url_unique`, `tags_user_name_unique(user_id, lower(name))`, `collections_user_name_unique(user_id, lower(name))`, `notes_item_unique`, `api_keys_key_hash_unique`). `drizzle/0000_init.sql` is idempotent for fresh + legacy DBs (adds PR1/PR2 columns, normalizes invalid values, dedupes and re-points `item_tags`/`item_collections` before unique indexes); rollback in `drizzle/down/0000_init.down.sql`.
+- **DB layer:** typed singleton-promise client (`DbClient`), postgres-js pool config via env, no fallback in prod (`assertServerEnv` exits at boot without `DATABASE_URL`; unreachable `DATABASE_URL` → logged `ECONNREFUSED` + generic 500), PGlite dev-only auto-migrated from `drizzle/`; `runMigrations()` + tsx runners that load `.env.local`; scripts `db:generate`, `db:migrate`, `db:seed` (migrates first); `db:push` removed; README + `.env.example` updated.
+- **Services:** shared ownership guards (`ownership.ts`) used by create/update/bulkAddTag; transactions for create/update; creator-scoped tag/collection counts and detail hydration; duplicate-save policy with race-safe `onConflictDoNothing`; case-insensitive tag find/create and collection/rename conflict handling; notes `onConflictDoUpdate` on `item_id`; lifecycle invariants via `applyLifecycle()`; honest counts/404s via `.returning()`; typed `ServiceError` helpers (`ValidationError` 400, `NotFoundError` 404, `ConflictError` 409) mapped by `handleServiceError`; removed all `any` casts in touched services/routes and fixed pre-existing lint errors in `QuickSaveModal`/`InboxClient`.
+- **Routes/UI:** Zod schemas for PATCH item, bulk, notes, tags, collections, search; 404 on nothing deleted/matched; 409 on duplicate collection/tag rename; 400 on cross-tenant tag/collection links; 200 duplicate vs 201 created on item create + extension save; UI optimistic lifecycle updates + duplicate tag/collection error display.
+- **Verification:**
+  - `npm test`: 7 files / **123 tests pass** (env incl. prod `DATABASE_URL`, SSRF, safe-fetch, rate-limit, API keys, migrations, tenancy/data-integrity).
+  - Migrations on ephemeral PGlite: fresh up → re-run no-op → down (tables gone) → up; legacy upgrade fixture with duplicates + invalid status/type/progress/duration merges/re-points correctly and new constraints reject violations.
+  - `npx tsc --noEmit`: pass. `npm run build`: pass **with `.env.local` temporarily removed** (no `AUTH_SECRET`/`DATABASE_URL`).
+  - Production behavior: `next start` without `DATABASE_URL` → exit 1 with explicit config error; `next start` with unreachable `DATABASE_URL` → `POST /api/auth/login` returns generic 500, server logs `ECONNREFUSED` (no PGlite fallback).
+  - `node scripts/test-app.mjs` (dev server): **10/10 pass** (updated extension step 9 to expect duplicate 200 + preserved seeded item/note; step 6 uses unique URL per run).
+  - `node scripts/test-security.mjs` (dev server, `ENABLE_DEMO_LOGIN=false`): **29 checks pass** (24 PR1 checks + §9 PR2: duplicate save, tag idempotency/collection 409, lifecycle, note upsert, cross-tenant rejection, honest 404s).
+  - `npm run db:seed` after wiping `.data/pglite`: migrations + seed pass. `npm run db:migrate`: pass (idempotent).
+  - `npm run lint`: 3 errors / 28 warnings (from 44/36 after PR1; baseline 62/38). All PR2-touched/new files error-free; remaining errors are pre-existing React-compiler warnings-as-errors in `SearchCommandModal.tsx` and `ThemeToggle.tsx` (PR4 scope).
+- **Caveats / follow-ups:** no real Postgres/Neon locally — initial migration must be applied to real production DB before deploy (PR2 gate verified on ephemeral PGlite executing the same SQL). Prod-mode API checks (`EXPECT_PRODUCTION=1` HSTS/Secure cookie) could not run against `next start` without a Postgres URL; HSTS/Secure logic unchanged from PR1. SQL-first tag/collection filtering, `getStats`/search/dashboard queries still in memory (Phase 5 / PR3). Extractor placeholder durations still present (Phase 4 / PR4). In-memory rate limiter unchanged (decision 4).
