@@ -4,6 +4,7 @@ import { extractMetadata } from "@/lib/metadata/extractor";
 import { isSafeUrl } from "@/lib/metadata/ssrf";
 import { authenticateApiKey } from "@/lib/services/api-keys.service";
 import { createItem } from "@/lib/services/items.service";
+import { ServiceError } from "@/lib/services/errors";
 import { consumeRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { z } from "zod";
 
@@ -111,8 +112,9 @@ export async function POST(req: NextRequest) {
     // Extract rich metadata automatically
     const metadata = await extractMetadata(url);
 
-    // Save directly to user's Inbox
-    const item = await createItem({
+    // Save directly to user's Inbox. Saving the same URL twice returns the
+    // existing item (duplicate policy) instead of overwriting user edits.
+    const { item, duplicate } = await createItem({
       userId,
       url: metadata.url,
       title: metadata.title,
@@ -123,6 +125,8 @@ export async function POST(req: NextRequest) {
       faviconUrl: metadata.faviconUrl,
       author: metadata.author,
       duration: metadata.duration,
+      stars: metadata.stars,
+      language: metadata.language,
       status: "INBOX",
       isFavorite: false,
       tagNames: tagNames || [],
@@ -132,12 +136,16 @@ export async function POST(req: NextRequest) {
     return jsonWithCors(
       {
         success: true,
-        message: "Saved to Lumora inbox",
+        duplicate,
+        message: duplicate ? "Already saved in Lumora" : "Saved to Lumora inbox",
         item,
       },
-      201
+      duplicate ? 200 : 201
     );
   } catch (error) {
+    if (error instanceof ServiceError) {
+      return jsonWithCors({ error: error.message }, error.status);
+    }
     console.error("Extension save error:", error);
     return jsonWithCors({ error: "Failed to process save" }, 500);
   }

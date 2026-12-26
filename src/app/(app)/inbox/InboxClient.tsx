@@ -10,11 +10,8 @@ import {
   Inbox,
   LayoutGrid,
   List,
-  Filter,
-  ArrowUpDown,
   CheckSquare,
   Square,
-  Sparkles,
   Star,
   Play,
   Archive,
@@ -70,8 +67,11 @@ export function InboxClient({
   };
 
   const handleStatusChange = async (itemId: string, newStatus: ItemStatus) => {
-    // If status changed away from INBOX, remove or update in state
-    updateItemInState(itemId, { status: newStatus });
+    // Finishing an item also completes its progress (server enforces the same rule).
+    updateItemInState(
+      itemId,
+      newStatus === "FINISHED" ? { status: newStatus, progress: 100 } : { status: newStatus }
+    );
     try {
       await fetch(`/api/items/${itemId}`, {
         method: "PATCH",
@@ -97,7 +97,20 @@ export function InboxClient({
   };
 
   const handleProgressChange = async (itemId: string, newProgress: number) => {
-    updateItemInState(itemId, { progress: newProgress });
+    setItems((prev) =>
+      prev.map((i) => {
+        if (i.id !== itemId) return i;
+        if (newProgress === 100) return { ...i, progress: newProgress, status: "FINISHED" };
+        if (i.status === "FINISHED") {
+          return {
+            ...i,
+            progress: newProgress,
+            status: newProgress > 0 ? "IN_PROGRESS" : "WANT_TO_READ",
+          };
+        }
+        return { ...i, progress: newProgress };
+      })
+    );
     try {
       await fetch(`/api/items/${itemId}`, {
         method: "PATCH",
@@ -132,7 +145,13 @@ export function InboxClient({
         body: JSON.stringify({ action: "status", itemIds: selectedIds, status }),
       });
       setItems((prev) =>
-        prev.map((i) => (selectedIds.includes(i.id) ? { ...i, status } : i))
+        prev.map((i) =>
+          selectedIds.includes(i.id)
+            ? status === "FINISHED"
+              ? { ...i, status, progress: 100 }
+              : { ...i, status }
+            : i
+        )
       );
       setSelectedIds([]);
     } catch (e) {
@@ -250,7 +269,10 @@ export function InboxClient({
           <select
             value={`${sortBy}-${sortOrder}`}
             onChange={(e) => {
-              const [sb, so] = e.target.value.split("-") as [any, any];
+              const [sb, so] = e.target.value.split("-") as [
+                typeof sortBy,
+                typeof sortOrder,
+              ];
               setSortBy(sb);
               setSortOrder(so);
             }}

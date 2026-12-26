@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 /**
- * PR1 security API checks. Run against a locally seeded server:
+ * PR1/PR2 security & data-integrity API checks. Run against a locally seeded server:
  *   npm run db:seed
  *   npm run dev   (or: npm run build && npm start)
  *   node scripts/test-security.mjs
@@ -322,8 +322,200 @@ async function testDemoFlag() {
   }
 }
 
+async function testDataIntegrity(cookie) {
+  console.log("\n9. PR2 data integrity: duplicates, lifecycle, notes, ownership");
+
+  // Duplicate-save policy: return the existing row untouched.
+  const url = `https://example.com/?pr2=${RUN_ID}`;
+  const first = await fetch(`${BASE_URL}/api/items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ url, title: "PR2 original title" }),
+  });
+  const firstBody = await readJson(first);
+  assert.equal(first.status, 201, `Create failed: ${JSON.stringify(firstBody)}`);
+
+  const dup = await fetch(`${BASE_URL}/api/items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ url, title: "PR2 overwrite attempt", isFavorite: true }),
+  });
+  const dupBody = await readJson(dup);
+  assert.equal(dup.status, 200, "Duplicate save must return 200");
+  assert.equal(dupBody.duplicate, true, "Duplicate save must set duplicate:true");
+  assert.equal(dupBody.item.id, firstBody.item.id, "Duplicate must return the existing item");
+  assert.equal(dupBody.item.title, "PR2 original title", "Duplicate must not overwrite title");
+  assert.equal(dupBody.item.isFavorite, false, "Duplicate must not overwrite favorite");
+  ok("Duplicate (user,url) save returns existing item untouched (200, duplicate:true)");
+
+  // Tag creation is idempotent case-insensitively; collection names conflict.
+  const tagName = `pr2-tag-${RUN_ID}`;
+  const tagCreate = await fetch(`${BASE_URL}/api/tags`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ name: tagName }),
+  });
+  const tagCreated = await readJson(tagCreate);
+  assert.equal(tagCreate.status, 201, `Tag create failed: ${JSON.stringify(tagCreated)}`);
+  const tagAgain = await fetch(`${BASE_URL}/api/tags`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ name: tagName.toUpperCase() }),
+  });
+  const tagAgainBody = await readJson(tagAgain);
+  assert.equal(tagAgain.status, 200, "Re-creating a tag in another case must return 200");
+  assert.equal(tagAgainBody.created, false);
+  assert.equal(tagAgainBody.tag.id, tagCreated.tag.id, "Case-insensitive tag must resolve to same row");
+
+  const colName = `pr2-col-${RUN_ID}`;
+  const colCreate = await fetch(`${BASE_URL}/api/collections`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ name: colName }),
+  });
+  assert.equal(colCreate.status, 201);
+  const colDup = await fetch(`${BASE_URL}/api/collections`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ name: colName.toUpperCase() }),
+  });
+  assert.equal(colDup.status, 409, "Case-insensitive duplicate collection must return 409");
+  ok("Tags are case-insensitively idempotent; duplicate collection names return 409");
+
+  // Lifecycle invariants: FINISHED => progress 100; lowering progress reopens.
+  const itemUrl = `${BASE_URL}/api/items/${firstBody.item.id}`;
+  const finished = await fetch(itemUrl, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ status: "FINISHED" }),
+  });
+  const finishedBody = await readJson(finished);
+  assert.equal(finished.status, 200);
+  assert.equal(finishedBody.item.status, "FINISHED");
+  assert.equal(finishedBody.item.progress, 100, "FINISHED must set progress 100");
+
+  const reopened = await fetch(itemUrl, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ progress: 25 }),
+  });
+  const reopenedBody = await readJson(reopened);
+  assert.equal(reopened.status, 200);
+  assert.equal(reopenedBody.item.status, "IN_PROGRESS");
+  assert.equal(reopenedBody.item.progress, 25);
+
+  const completed = await fetch(itemUrl, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ progress: 100 }),
+  });
+  const completedBody = await readJson(completed);
+  assert.equal(completed.status, 200);
+  assert.equal(completedBody.item.status, "FINISHED", "progress 100 must mark FINISHED");
+  assert.equal(completedBody.item.progress, 100);
+
+  const invalidProgress = await fetch(itemUrl, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ progress: 150 }),
+  });
+  assert.equal(invalidProgress.status, 400, "Out-of-range progress must be rejected");
+  ok("Lifecycle invariants enforced server-side (FINISHED <=> progress 100)");
+
+  // Notes: one row per item, upsert replaces in place.
+  const noteUrl = `${BASE_URL}/api/items/${firstBody.item.id}/notes`;
+  const n1 = await readJson(
+    await fetch(noteUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ content: "PR2 note v1" }),
+    })
+  );
+  const n2 = await readJson(
+    await fetch(noteUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ content: "PR2 note v2" }),
+    })
+  );
+  assert.ok(n1.note?.id, "First note missing");
+  assert.equal(n2.note.id, n1.note.id, "Upsert must keep the same note row");
+  assert.equal(n2.note.content, "PR2 note v2");
+  const fetchedNote = await readJson(
+    await fetch(noteUrl, { headers: { Cookie: cookie } })
+  );
+  assert.equal(fetchedNote.note.content, "PR2 note v2");
+  ok("Notes upsert keeps exactly one note per item");
+
+  // Cross-tenant ownership: Alice cannot tag or edit Demo's item.
+  const aliceLogin = await fetch(`${BASE_URL}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "alice@lumora.app", password: "password123" }),
+  });
+  const aliceCookie = (aliceLogin.headers.get("set-cookie") || "").split(";")[0];
+  const aliceTagRes = await fetch(`${BASE_URL}/api/tags`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: aliceCookie },
+    body: JSON.stringify({ name: `alice-pr2-${RUN_ID}` }),
+  });
+  const aliceTag = await readJson(aliceTagRes);
+  assert.equal(aliceTagRes.status, 201);
+
+  const hijack = await fetch(itemUrl, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ tagIds: [aliceTag.tag.id] }),
+  });
+  assert.equal(hijack.status, 400, "Linking another user's tag must be rejected with 400");
+
+  const hijackBulk = await fetch(`${BASE_URL}/api/items/bulk`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({
+      action: "addTag",
+      itemIds: [firstBody.item.id],
+      tagId: aliceTag.tag.id,
+    }),
+  });
+  assert.equal(hijackBulk.status, 404, "Bulk-tagging with another user's tag must be rejected");
+
+  const crossEdit = await fetch(itemUrl, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: aliceCookie },
+    body: JSON.stringify({ title: "Stolen by Alice" }),
+  });
+  assert.equal(crossEdit.status, 404, "Alice must not edit Demo's item");
+
+  const crossBulk = await fetch(`${BASE_URL}/api/items/bulk`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: aliceCookie },
+    body: JSON.stringify({ action: "delete", itemIds: [firstBody.item.id] }),
+  });
+  assert.equal(crossBulk.status, 404, "Alice's bulk delete of Demo's item must affect nothing");
+  ok("Cross-tenant links and edits rejected (400/404)");
+
+  // Honest 404s when nothing matched.
+  for (const [method, path, body] of [
+    ["DELETE", "/api/items/does-not-exist", null],
+    ["DELETE", "/api/tags/does-not-exist", null],
+    ["DELETE", "/api/collections/does-not-exist", null],
+    ["POST", "/api/items/bulk", { action: "delete", itemIds: ["does-not-exist"] }],
+    ["POST", "/api/items/bulk", { action: "status", itemIds: ["does-not-exist"], status: "ARCHIVED" }],
+    ["POST", "/api/items/bulk", { action: "addTag", itemIds: [firstBody.item.id], tagId: "does-not-exist" }],
+  ]) {
+    const res = await fetch(`${BASE_URL}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    assert.equal(res.status, 404, `${method} ${path} ${JSON.stringify(body)} should return 404, got ${res.status}`);
+  }
+  ok("Missing deletes and unmatched bulk actions return honest 404s");
+}
+
 async function testLogoutAll(cookie) {
-  console.log("\n9. Session revocation (logout-all / token version)");
+  console.log("\n10. Session revocation (logout-all / token version)");
   const res = await fetch(`${BASE_URL}/api/auth/logout-all`, {
     method: "POST",
     headers: { Cookie: cookie },
@@ -343,7 +535,7 @@ async function testLogoutAll(cookie) {
 }
 
 async function main() {
-  console.log(`Lumora PR1 security checks against ${BASE_URL}`);
+  console.log(`Lumora PR1/PR2 security & data-integrity checks against ${BASE_URL}`);
   const probe = await fetch(`${BASE_URL}/`).catch(() => null);
   if (!probe) {
     console.error(`Cannot reach ${BASE_URL}. Start the server first.`);
@@ -357,9 +549,10 @@ async function main() {
   await testMetadata(cookie);
   await testExtensionAuthAndKeys(cookie);
   await testDemoFlag();
+  await testDataIntegrity(cookie);
   await testLogoutAll(cookie);
 
-  console.log(`\n✅ All ${passed} security API checks passed.`);
+  console.log(`\n✅ All ${passed} security & data-integrity API checks passed.`);
 }
 
 main().catch((err) => {

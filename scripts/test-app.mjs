@@ -66,11 +66,14 @@ async function runTests() {
 
   // 6. Test Saving Item to Inbox
   console.log("6️⃣ Testing Save Item to Inbox POST /api/items...");
+  // Unique URL per run keeps step 6 at 201 on repeated runs (duplicate saves
+  // intentionally return the existing item with 200 instead).
+  const uniqueUrl = `https://github.com/facebook/react?e2e=${Date.now()}`;
   const createRes = await fetch(`${BASE_URL}/api/items`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: alexCookie },
     body: JSON.stringify({
-      url: "https://github.com/facebook/react",
+      url: uniqueUrl,
       title: "facebook/react — A declarative UI library",
       description: "The library for web and native user interfaces",
       domain: "github.com",
@@ -125,10 +128,19 @@ async function runTests() {
       tagNames: ["youtube-save"],
     }),
   });
-  assert.equal(extRes.status, 201, "Extension save must return 201");
+  // This URL is already seeded for the demo user. The duplicate-save policy
+  // returns the existing item untouched (200 + duplicate:true) instead of
+  // creating a second row or overwriting notes/tags.
+  assert.equal(extRes.status, 200, "Extension save of an existing URL must return 200");
   const extData = await extRes.json();
   assert.ok(extData.item.id);
-  console.log(`   ✅ Extension saved item: "${extData.item.title}"`);
+  assert.equal(extData.duplicate, true, "Duplicate save must be flagged");
+  assert.equal(extData.item.title, "Building a Redis Clone From Scratch in C");
+  assert.ok(
+    extData.item.notes?.some((n) => n.content.includes("Important section around 18:30")),
+    "Existing note must be preserved on duplicate save"
+  );
+  console.log(`   ✅ Extension detected duplicate and returned existing item: "${extData.item.title}"`);
 
   // 10. Test Multi-User Data Isolation
   console.log("🔟 Testing Strict Data Isolation between Alex and Alice...");

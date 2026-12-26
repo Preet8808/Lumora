@@ -32,7 +32,11 @@ export function TagsClient({ initialTags }: TagsClientProps) {
 
       if (res.ok) {
         const data = await res.json();
-        setTags([...tags, { ...data.tag, itemCount: 0 }]);
+        // Tag creation is idempotent (case-insensitive per user): only add the
+        // tag to local state when it is not already listed.
+        setTags((prev) =>
+          prev.some((t) => t.id === data.tag.id) ? prev : [...prev, { ...data.tag, itemCount: 0 }]
+        );
         setNewTagName("");
         setIsCreating(false);
       }

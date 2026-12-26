@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { renameTag, deleteTag } from "@/lib/services/tags.service";
+import { handleServiceError } from "@/lib/api/http";
 import { z } from "zod";
 
 const renameSchema = z.object({
-  name: z.string().min(1, "Name required"),
+  name: z.string().trim().min(1, "Name required").max(50, "Tag name is too long"),
 });
 
 export async function PATCH(
@@ -30,9 +31,8 @@ export async function PATCH(
     }
 
     return NextResponse.json({ success: true, tag: updated });
-  } catch (error: any) {
-    console.error("PATCH tag error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  } catch (error) {
+    return handleServiceError("PATCH tag error", error);
   }
 }
 
@@ -47,10 +47,13 @@ export async function DELETE(
     }
 
     const { id } = await context.params;
-    await deleteTag(id, session.id);
+    const deleted = await deleteTag(id, session.id);
+    if (!deleted) {
+      return NextResponse.json({ error: "Tag not found" }, { status: 404 });
+    }
+
     return NextResponse.json({ success: true, message: "Tag deleted" });
-  } catch (error: any) {
-    console.error("DELETE tag error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  } catch (error) {
+    return handleServiceError("DELETE tag error", error);
   }
 }

@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { bulkUpdateStatus, bulkDelete, bulkAddTag } from "@/lib/services/items.service";
+import { handleServiceError } from "@/lib/api/http";
+import { ITEM_STATUSES } from "@/lib/db/schema";
 import { z } from "zod";
 
 const bulkSchema = z.object({
   action: z.enum(["archive", "status", "delete", "addTag"]),
-  itemIds: z.array(z.string()).min(1, "At least one item required"),
-  status: z.enum(["INBOX", "WANT_TO_READ", "IN_PROGRESS", "FINISHED", "ARCHIVED"]).optional(),
-  tagId: z.string().optional(),
+  itemIds: z
+    .array(z.string().min(1).max(100))
+    .min(1, "At least one item required")
+    .max(100, "Too many items (maximum 100 per request)"),
+  status: z.enum(ITEM_STATUSES).optional(),
+  tagId: z.string().min(1).max(100).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -25,6 +30,13 @@ export async function POST(req: NextRequest) {
 
     const { action, itemIds, status, tagId } = parsed.data;
 
+    if (action === "status" && !status) {
+      return NextResponse.json({ error: "Status is required for this action" }, { status: 400 });
+    }
+    if (action === "addTag" && !tagId) {
+      return NextResponse.json({ error: "tagId is required for this action" }, { status: 400 });
+    }
+
     let affectedCount = 0;
 
     if (action === "archive") {
@@ -37,9 +49,14 @@ export async function POST(req: NextRequest) {
       affectedCount = await bulkAddTag(itemIds, session.id, tagId);
     }
 
+    // Delete/status actions that matched nothing get an honest 404. addTag is
+    // idempotent, so 0 newly linked items is still a successful result.
+    if (affectedCount === 0 && (action === "delete" || action === "status" || action === "archive")) {
+      return NextResponse.json({ error: "No matching items found" }, { status: 404 });
+    }
+
     return NextResponse.json({ success: true, affectedCount });
-  } catch (error: any) {
-    console.error("Bulk action error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  } catch (error) {
+    return handleServiceError("Bulk action error", error);
   }
 }

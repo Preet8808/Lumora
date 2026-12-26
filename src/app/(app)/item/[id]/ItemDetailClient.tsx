@@ -48,7 +48,12 @@ export function ItemDetailClient({
   const [noteSavedNotice, setNoteSavedNotice] = useState(false);
 
   const handleStatusChange = async (newStatus: ItemStatus) => {
-    setItem((prev) => ({ ...prev, status: newStatus }));
+    // Finishing an item also completes its progress (server enforces the same rule).
+    setItem((prev) => ({
+      ...prev,
+      status: newStatus,
+      ...(newStatus === "FINISHED" ? { progress: 100 } : {}),
+    }));
     try {
       await fetch(`/api/items/${item.id}`, {
         method: "PATCH",
@@ -75,7 +80,17 @@ export function ItemDetailClient({
   };
 
   const handleProgressChange = async (newProgress: number) => {
-    setItem((prev) => ({ ...prev, progress: newProgress }));
+    setItem((prev) => {
+      if (newProgress === 100) return { ...prev, progress: newProgress, status: "FINISHED" };
+      if (prev.status === "FINISHED") {
+        return {
+          ...prev,
+          progress: newProgress,
+          status: newProgress > 0 ? "IN_PROGRESS" : "WANT_TO_READ",
+        };
+      }
+      return { ...prev, progress: newProgress };
+    });
     try {
       await fetch(`/api/items/${item.id}`, {
         method: "PATCH",

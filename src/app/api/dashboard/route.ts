@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { getItems, getStats } from "@/lib/services/items.service";
 import { RecommendationService } from "@/lib/services/recommendations.service";
+import { serverError } from "@/lib/api/http";
 
 export async function GET() {
   try {
@@ -25,8 +26,7 @@ export async function GET() {
       recentItems,
       stats,
     });
-  } catch (error: any) {
-    console.error("Dashboard API error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  } catch (error) {
+    return serverError("Dashboard API error", error);
   }
 }

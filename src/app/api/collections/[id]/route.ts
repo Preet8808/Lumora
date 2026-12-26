@@ -1,13 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getCollectionById, updateCollection, deleteCollection } from "@/lib/services/collections.service";
+import {
+  getCollectionById,
+  updateCollection,
+  deleteCollection,
+} from "@/lib/services/collections.service";
+import { handleServiceError } from "@/lib/api/http";
 import { z } from "zod";
 
+const hexColorSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a hex value like #3b82f6");
+
 const updateSchema = z.object({
-  name: z.string().optional(),
-  description: z.string().optional(),
-  color: z.string().optional(),
-  icon: z.string().optional(),
+  name: z.string().trim().min(1, "Collection name is required").max(100, "Collection name is too long").optional(),
+  description: z.string().max(500, "Description is too long").optional(),
+  color: hexColorSchema.optional(),
+  icon: z.string().max(50).optional(),
 });
 
 export async function GET(
@@ -27,9 +36,8 @@ export async function GET(
     }
 
     return NextResponse.json({ collection });
-  } catch (error: any) {
-    console.error("GET collection error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  } catch (error) {
+    return handleServiceError("GET collection error", error);
   }
 }
 
@@ -56,9 +64,8 @@ export async function PATCH(
     }
 
     return NextResponse.json({ success: true, collection: updated });
-  } catch (error: any) {
-    console.error("PATCH collection error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  } catch (error) {
+    return handleServiceError("PATCH collection error", error);
   }
 }
 
@@ -73,10 +80,13 @@ export async function DELETE(
     }
 
     const { id } = await context.params;
-    await deleteCollection(id, session.id);
+    const deleted = await deleteCollection(id, session.id);
+    if (!deleted) {
+      return NextResponse.json({ error: "Collection not found" }, { status: 404 });
+    }
+
     return NextResponse.json({ success: true, message: "Collection deleted" });
-  } catch (error: any) {
-    console.error("DELETE collection error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  } catch (error) {
+    return handleServiceError("DELETE collection error", error);
   }
 }

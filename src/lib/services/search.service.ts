@@ -1,4 +1,4 @@
-import { getDb } from "@/lib/db";
+import { getDb, type DbClient } from "@/lib/db";
 import {
   savedItems,
   itemTags,
@@ -6,14 +6,16 @@ import {
   itemCollections,
   collections,
   notes,
+  type ItemStatus,
+  type ItemType,
 } from "@/lib/db/schema";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { eq, and, desc, inArray, type SQL } from "drizzle-orm";
 import { ItemWithDetails } from "./items.service";
 
 export interface SearchFilters {
   query?: string;
-  type?: string;
-  status?: string;
+  type?: ItemType;
+  status?: ItemStatus;
   tagId?: string;
   collectionId?: string;
   domain?: string;
@@ -26,11 +28,15 @@ export interface SearchResultItem extends ItemWithDetails {
   matchSnippet?: string;
 }
 
-export async function searchItems(userId: string, filters: SearchFilters): Promise<SearchResultItem[]> {
-  const db = await getDb();
+export async function searchItems(
+  userId: string,
+  filters: SearchFilters,
+  client?: DbClient
+): Promise<SearchResultItem[]> {
+  const db = client ?? (await getDb());
 
   // 1. Fetch base items for this user
-  const conditions = [eq(savedItems.userId, userId)];
+  const conditions: SQL[] = [eq(savedItems.userId, userId)];
 
   if (filters.status) {
     conditions.push(eq(savedItems.status, filters.status));
@@ -53,9 +59,9 @@ export async function searchItems(userId: string, filters: SearchFilters): Promi
 
   if (!items.length) return [];
 
-  const itemIds = items.map((i: any) => i.id);
+  const itemIds = items.map((item) => item.id);
 
-  // 2. Fetch tags for all items
+  // 2. Fetch tags for all items (scoped to the owner)
   const allTags = await db
     .select({
       itemId: itemTags.itemId,
@@ -65,9 +71,9 @@ export async function searchItems(userId: string, filters: SearchFilters): Promi
     })
     .from(itemTags)
     .innerJoin(tags, eq(itemTags.tagId, tags.id))
-    .where(inArray(itemTags.itemId, itemIds));
+    .where(and(inArray(itemTags.itemId, itemIds), eq(tags.userId, userId)));
 
-  // 3. Fetch collections for all items
+  // 3. Fetch collections for all items (scoped to the owner)
   const allCollections = await db
     .select({
       itemId: itemCollections.itemId,
@@ -78,7 +84,7 @@ export async function searchItems(userId: string, filters: SearchFilters): Promi
     })
     .from(itemCollections)
     .innerJoin(collections, eq(itemCollections.collectionId, collections.id))
-    .where(inArray(itemCollections.itemId, itemIds));
+    .where(and(inArray(itemCollections.itemId, itemIds), eq(collections.userId, userId)));
 
   // 4. Fetch notes for all items
   const allNotes = await db
@@ -92,18 +98,23 @@ export async function searchItems(userId: string, filters: SearchFilters): Promi
     .where(inArray(notes.itemId, itemIds));
 
   // Assemble enriched items
-  let enriched: SearchResultItem[] = items.map((item: any) => {
+  let enriched: SearchResultItem[] = items.map((item) => {
     const itemTagsList = allTags
-      .filter((t: any) => t.itemId === item.id)
-      .map((t: any) => ({ id: t.id, name: t.name, color: t.color }));
+      .filter((link) => link.itemId === item.id)
+      .map((link) => ({ id: link.id, name: link.name, color: link.color }));
 
     const itemCollectionsList = allCollections
-      .filter((c: any) => c.itemId === item.id)
-      .map((c: any) => ({ id: c.id, name: c.name, color: c.color, icon: c.icon }));
+      .filter((link) => link.itemId === item.id)
+      .map((link) => ({
+        id: link.id,
+        name: link.name,
+        color: link.color,
+        icon: link.icon,
+      }));
 
     const itemNotesList = allNotes
-      .filter((n: any) => n.itemId === item.id)
-      .map((n: any) => ({ id: n.id, content: n.content, updatedAt: n.updatedAt }));
+      .filter((note) => note.itemId === item.id)
+      .map((note) => ({ id: note.id, content: note.content, updatedAt: note.updatedAt }));
 
     return {
       ...item,
@@ -116,12 +127,16 @@ export async function searchItems(userId: string, filters: SearchFilters): Promi
 
   // Filter by tagId if provided
   if (filters.tagId) {
-    enriched = enriched.filter((i) => i.tags.some((t) => t.id === filters.tagId));
+    const tagId = filters.tagId;
+    enriched = enriched.filter((item) => item.tags.some((t) => t.id === tagId));
   }
 
   // Filter by collectionId if provided
   if (filters.collectionId) {
-    enriched = enriched.filter((i) => i.collections.some((c) => c.id === filters.collectionId));
+    const collectionId = filters.collectionId;
+    enriched = enriched.filter((item) =>
+      item.collections.some((c) => c.id === collectionId)
+    );
   }
 
   const rawQuery = filters.query?.trim().toLowerCase();
@@ -149,7 +164,9 @@ export async function searchItems(userId: string, filters: SearchFilters): Promi
     const descLower = (item.description || "").toLowerCase();
     const domainLower = item.domain.toLowerCase();
     const tagsLower = item.tags.map((t) => t.name.toLowerCase()).join(" ");
-    const collectionsLower = item.collections.map((c) => c.name.toLowerCase()).join(" ");
+    const collectionsLower = item.collections
+      .map((c) => c.name.toLowerCase())
+      .join(" ");
     const notesLower = (item.notes || []).map((n) => n.content.toLowerCase()).join(" ");
 
     for (const token of tokens) {
