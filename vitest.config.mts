@@ -10,5 +10,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // PGlite integration tests spin up an in-process Postgres (DDL, migrations,
+    // seeds); under CI load a single test can exceed the 5s default.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });
