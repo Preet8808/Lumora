@@ -10,6 +10,12 @@ const DOWN_SQL = fs.readFileSync(
   path.join(MIGRATIONS_FOLDER, "down", "0000_init.down.sql"),
   "utf8"
 );
+const PERF_DOWN_SQL = fs.readFileSync(
+  path.join(MIGRATIONS_FOLDER, "down", "0001_perf_indexes.down.sql"),
+  "utf8"
+);
+
+const PERF_INDEXES = ["saved_items_user_status_saved_idx", "saved_items_user_saved_idx"];
 
 const APP_TABLES = [
   "api_keys",
@@ -63,6 +69,7 @@ describe("drizzle migrations", () => {
           "notes_item_unique",
           "saved_items_user_url_unique",
           "tags_user_name_unique",
+          ...PERF_INDEXES,
         ])
       );
 
@@ -80,6 +87,14 @@ describe("drizzle migrations", () => {
       await runMigrator(client);
       expect(await listTables(client)).toEqual(APP_TABLES);
 
+      // Rolling back 0001 drops only the perf indexes and is re-runnable.
+      await client.exec(PERF_DOWN_SQL);
+      const afterPerfDown = await listIndexes(client);
+      expect(afterPerfDown).not.toContain("saved_items_user_status_saved_idx");
+      expect(afterPerfDown).not.toContain("saved_items_user_saved_idx");
+      expect(afterPerfDown).toContain("saved_items_user_url_unique");
+      await client.exec(PERF_DOWN_SQL);
+
       // Down migration removes every app table (and the Drizzle journal).
       await client.exec(DOWN_SQL);
       expect(await listTables(client)).toEqual([]);
@@ -88,6 +103,7 @@ describe("drizzle migrations", () => {
       await runMigrator(client);
       expect(await listTables(client)).toEqual(APP_TABLES);
       expect(await listIndexes(client)).toContain("saved_items_user_url_unique");
+      expect(await listIndexes(client)).toEqual(expect.arrayContaining(PERF_INDEXES));
     } finally {
       await client.close();
     }
@@ -307,6 +323,8 @@ describe("drizzle migrations", () => {
       );
       expect(await listIndexes(client)).not.toContain("tags_user_name_idx");
       expect(await listIndexes(client)).not.toContain("notes_item_idx");
+      // PR3 composite indexes are created on upgraded databases too.
+      expect(await listIndexes(client)).toEqual(expect.arrayContaining(PERF_INDEXES));
     } finally {
       await client.close();
     }

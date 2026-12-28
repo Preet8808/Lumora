@@ -20,7 +20,7 @@ export default async function CollectionDetailPage({
     notFound();
   }
 
-  const [items, tags] = await Promise.all([
+  const [itemsPage, tags] = await Promise.all([
     getItems({ userId: session.id, collectionId: id, sortBy: "savedAt", sortOrder: "desc" }),
     getUserTags(session.id),
   ]);
@@ -52,7 +52,14 @@ export default async function CollectionDetailPage({
         </div>
       </div>
 
-      <InboxClient initialItems={items} availableTags={tags} />
+      <InboxClient
+        initialItems={itemsPage.items}
+        initialTotal={itemsPage.total}
+        initialLimit={itemsPage.limit}
+        initialOffset={itemsPage.offset}
+        query={{ collectionId: id }}
+        availableTags={tags}
+      />
     </div>
   );
 }

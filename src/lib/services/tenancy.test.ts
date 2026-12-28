@@ -85,7 +85,7 @@ describe("tenant isolation and ownership", () => {
     ).rejects.toBeInstanceOf(ValidationError);
 
     // No partial writes were left behind by the failed creates.
-    expect(await getItems({ userId: "alice" }, db)).toHaveLength(0);
+    expect((await getItems({ userId: "alice" }, db)).items).toHaveLength(0);
     expect(await db.select().from(itemTags)).toHaveLength(0);
     expect(await db.select().from(itemCollections)).toHaveLength(0);
   });
@@ -183,7 +183,7 @@ describe("tenant isolation and ownership", () => {
     expect(await getItemById(bobItem.id, "alice", db)).toBeNull();
     expect(await updateItem(bobItem.id, "alice", { title: "stolen" }, db)).toBeNull();
     expect((await getItemById(bobItem.id, "bob", db))?.title).toBe("Bob item");
-    expect(await getItems({ userId: "alice" }, db)).toHaveLength(0);
+    expect((await getItems({ userId: "alice" }, db)).items).toHaveLength(0);
   });
 
   it("delete/bulk mutations only touch owned rows and report honest counts", async () => {
@@ -310,8 +310,10 @@ describe("tenant isolation and ownership", () => {
     expect(bobReloaded?.collections.map((c) => c.id)).toEqual([bobCollection.id]);
 
     // Filtering Alice's list by Bob's tag never yields anything.
-    expect(await getItems({ userId: "alice", tagId: bobTag.id }, db)).toHaveLength(0);
-    expect(await getItems({ userId: "alice" }, db).then((items) => items.map((i) => i.id))).toEqual([
+    expect((await getItems({ userId: "alice", tagId: bobTag.id }, db)).items).toHaveLength(0);
+    expect(
+      await getItems({ userId: "alice" }, db).then((page) => page.items.map((i) => i.id))
+    ).toEqual([
       aliceItem.id,
     ]);
   });

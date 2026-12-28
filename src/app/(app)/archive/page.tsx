@@ -7,7 +7,7 @@ import { Archive } from "lucide-react";
 export default async function ArchivePage() {
   const session = await requireAuth();
 
-  const [items, tags] = await Promise.all([
+  const [itemsPage, tags] = await Promise.all([
     getItems({ userId: session.id, status: "ARCHIVED", sortBy: "savedAt", sortOrder: "desc" }),
     getUserTags(session.id),
   ]);
@@ -25,7 +25,11 @@ export default async function ArchivePage() {
       </div>
 
       <InboxClient
-        initialItems={items}
+        initialItems={itemsPage.items}
+        initialTotal={itemsPage.total}
+        initialLimit={itemsPage.limit}
+        initialOffset={itemsPage.offset}
+        query={{ status: "ARCHIVED" }}
         availableTags={tags}
         emptyTitle="Archive is empty"
         emptyDescription="Archived items are kept safe here without cluttering your inbox or continue sections."

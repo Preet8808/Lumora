@@ -6,6 +6,7 @@ import { ExtractedMetadata } from "@/lib/metadata/extractor";
 import type { ItemWithDetails } from "@/lib/services/items.service";
 import { ItemStatus, StatusBadge } from "@/components/ui/StatusBadge";
 import { TagBadge } from "@/components/ui/TagBadge";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 
 interface QuickSaveModalProps {
   isOpen: boolean;
@@ -260,11 +261,15 @@ function QuickSaveModalContent({ onClose, onItemSaved }: QuickSaveModalProps) {
           {(metadata || title) && (
             <div className="p-3 rounded-xl bg-zinc-900/50 border border-zinc-800 flex gap-3 animate-in fade-in duration-200">
               {metadata?.thumbnailUrl && (
-                <img
-                  src={metadata.thumbnailUrl}
-                  alt=""
-                  className="w-20 h-14 object-cover rounded-lg shrink-0 border border-zinc-800"
-                />
+                <div className="relative w-20 h-14 rounded-lg overflow-hidden shrink-0 border border-zinc-800 bg-zinc-900">
+                  <RemoteImage
+                    src={metadata.thumbnailUrl}
+                    alt=""
+                    fill
+                    sizes="80px"
+                    className="object-cover"
+                  />
+                </div>
               )}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 mb-0.5">

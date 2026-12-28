@@ -13,7 +13,8 @@ const searchQuerySchema = z.object({
   collectionId: z.string().max(100).optional(),
   domain: z.string().max(255).optional(),
   favorite: z.enum(["true", "false"]).optional(),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
+  // Clamped to 1–100 (default 50) by the search service.
+  limit: z.coerce.number().int().finite().optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -44,7 +45,7 @@ export async function GET(req: NextRequest) {
       domain: query.domain,
       isFavorite:
         query.favorite !== undefined ? query.favorite === "true" : undefined,
-      limit: query.limit ?? 50,
+      limit: query.limit,
     });
 
     return NextResponse.json({ results });

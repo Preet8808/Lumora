@@ -24,6 +24,7 @@ import {
   Plus,
 } from "lucide-react";
 import { formatTimeAgo, formatDuration, safeExternalUrl } from "@/lib/utils";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 
 interface ItemDetailClientProps {
   initialItem: ItemWithDetails;
@@ -286,10 +287,12 @@ export function ItemDetailClient({
           {/* Thumbnail / Hero */}
           {item.thumbnailUrl && (
             <div className="relative aspect-video rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-900/40 shadow-xl">
-              <img
+              <RemoteImage
                 src={item.thumbnailUrl}
                 alt=""
-                className="w-full h-full object-cover"
+                fill
+                sizes="(max-width: 1024px) 100vw, 66vw"
+                className="object-cover"
               />
             </div>
           )}
