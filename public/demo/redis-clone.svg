@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="Redis clone illustration">
+  <rect width="800" height="450" fill="#E5484D"/>
+  <circle cx="690" cy="70" r="120" fill="#FFCE2E"/>
+  <rect x="48" y="48" width="440" height="354" rx="26" fill="#FFFEF8" stroke="#111111" stroke-width="12"/>
+  <rect x="82" y="86" width="150" height="34" rx="10" fill="#FFCE2E" stroke="#111111" stroke-width="7"/>
+  <text x="157" y="110" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="800" fill="#111111">BACKEND</text>
+  <text x="84" y="196" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="900" fill="#111111">REDIS</text>
+  <text x="84" y="256" font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="800" fill="#111111">from scratch</text>
+  <rect x="84" y="296" width="236" height="56" rx="14" fill="#111111"/>
+  <text x="202" y="332" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="800" fill="#FFFEF8">C · 42 MIN</text>
+  <g transform="translate(560 130)">
+    <rect x="-40" y="120" width="240" height="130" rx="24" fill="#FFFEF8" stroke="#111111" stroke-width="12"/>
+    <ellipse cx="80" cy="120" rx="120" ry="44" fill="#F2792F" stroke="#111111" stroke-width="12"/>
+    <path d="M-40 120v130c0 24 54 44 120 44s120-20 120-44V120" fill="none" stroke="#111111" stroke-width="12"/>
+    <path d="M-38 182c12 22 62 38 118 38s106-16 118-38" fill="none" stroke="#111111" stroke-width="9"/>
+    <path d="M-38 238c12 22 62 38 118 38s106-16 118-38" fill="none" stroke="#111111" stroke-width="9"/>
+  </g>
+</svg>

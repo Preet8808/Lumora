@@ -8,14 +8,14 @@
 - **Clone path:** `C:\Users\ADMIN\AppData\Local\Temp\opencode\Lumora` (baseline commit `702428a`)
 - **Stack:** Next.js 16 / React 19 / TypeScript / Tailwind v4 / Drizzle + Neon Postgres (PGlite locally)
 - **Baseline verified:** `tsc` pass, `next build` pass, `npm run lint` fails (62 errors, 38 warnings)
-- **Current branch:** `main` — PR1, PR2, PR3 and PR4 are all on `main` (PR2/PR3 merged into `fix/pr1-security`, then that branch merged into `main` as `8e56579`). From PR4 onward, commits go directly to `main` without pull requests. Repo-local git identity `Preet8808`.
+- **Current branch:** `main` — PR1, PR2, PR3 and PR4 are all on `main` (PR2/PR3 merged into `fix/pr1-security`, then that branch merged into `main` as `8e56579`). From PR4 onward, commits go directly to `main` without pull requests. Repo-local git identity `Preet8808`. PR5a (tokens, primitives, shell, dashboard) is committed directly on `main` and awaiting the screenshot checkpoint.
 - **Last updated:** 2026-12-28
 
 ---
 
 ## PR Progress Overview
 
-**Overall: 4 / 7 PRs completed**
+**Overall: 4 / 7 PRs completed (PR5a in progress — awaiting screenshot sign-off)**
 
 | PR | Scope | Status | Gate | Notes |
 |---|---|---|---|---|
@@ -23,7 +23,7 @@
 | **PR2** | Phases 2 + 3 — Authorization, data integrity, DB layer & migrations | ✅ **Completed** | Migration up/down on ephemeral PG, tenant-isolation tests | 123 unit tests (7 files), 29 API security/data-integrity checks, 10/10 E2E (dev), build with zero env + tsc pass. Lint 44 → 3 errors (all PR2-touched files error-free). Decisions 2/3/5 recorded. Migration up/down verified on ephemeral PGlite (no local Postgres/Neon available). **Committed** as a separate PR2 commit on `fix/pr1-security`. |
 | **PR3** | Phase 5 — Performance, pagination, search | ✅ **Completed** | Query-count sanity, pagination correctness tests | 141 unit tests (8 files, incl. 18 new pagination/query-count/search tests), 34 API security/perf checks, 11/11 E2E (dev), build with zero env + tsc pass. Lint 3 errors (pre-existing) / 21 warnings. Migration `0001_perf_indexes` up/down verified on ephemeral PGlite. **Committed** on `fix/pr3-performance` (stacked on PR2 `fix/pr1-security`). |
 | **PR4** | Phases 4 + 6 — Metadata correctness, code quality, tests, CI | ✅ **Completed** | CI green, lint 0 errors | 237 unit/integration tests (13 files, +96), 38 API security/hardening checks, 11/11 E2E (dev, offline metadata), build with zero env + tsc pass, lint 0 errors / 0 warnings. Migration `0002_duration_estimate` up/down verified on ephemeral PGlite. GitHub Actions CI workflow added. **Committed directly on `main`** (no PR). |
-| **PR5** | Phase 7 — Neo-brutalist tokens + shared components + shell | ⏳ Pending | Screenshot checkpoint sign-off | Needs redesign micro-decisions + token approval. |
+| **PR5** | Phase 7 — Neo-brutalist tokens + shared components + shell | 🔄 **In progress** (PR5a implemented, awaiting sign-off) | Screenshot checkpoint sign-off | Tokens + primitives + shell (desktop sidebar/header, mobile top bar/profile sheet/bottom nav) + dashboard reskinned in light + dark. Dark-theme derivation, bottom-nav default and NEW window N=7 proposed for sign-off. |
 | **PR6** | Phase 7 — Page rollout (all routes) | ⏳ Pending | Route × theme screenshot matrix signed off | — |
 | **PR7** | Phase 8 — Docs & deploy | ⏳ Pending | Staging smoke, secret rotation done | Includes manual prod actions (see Phase 8). |
 
@@ -49,7 +49,7 @@
 
 | # | Decision | Status | Notes / recommendation |
 |---|---|---|---|
-| 1 | Reference picture received; remaining redesign micro-decisions at Phase 7 checkpoint | ⏳ Open until PR5 | Dark-theme derivation sign-off, mobile bottom-nav vs drawer, NEW-badge recency window (plan default N=7). |
+| 1 | Reference picture received; remaining redesign micro-decisions at Phase 7 checkpoint | 🔄 Proposed defaults implemented in PR5a — awaiting sign-off | Dark derivation = `:root` `#141412` bg / `#1E1E1B` surface with cream `#F4F1E6` border + shadow; mobile = top bar (gear sheet, inbox, search) + bottom bar (Home, Inbox, yellow `+`, Collections, Favorites) — implemented; NEW window N=7 days (`NEW_ITEM_WINDOW_DAYS` in `src/lib/design.ts`, real `savedAt`, also drives collection `newCount`). |
 | 2 | Production DB: keep Neon + `DATABASE_URL`, PGlite dev-only? | ✅ Decided in PR2 | Yes — enforced in `assertServerEnv()` / `getDb()` / `runMigrations()`; production startup exits without `DATABASE_URL`. |
 | 3 | Duplicate-save policy on `(user_id, url)`: reject 409 vs return existing | ✅ Decided in PR2 | Return existing item untouched (`200`, `duplicate: true`); unique index `saved_items_user_url_unique`. |
 | 4 | Rate limiting: in-memory (single instance only) vs hosted KV (Upstash) | ⏳ Open (PR1 used swappable in-memory limiter) | Hosted KV needed for serverless correctness. |
@@ -143,7 +143,7 @@
 
 ---
 
-## Phase 7 — Redesign: whole-app reskin, light+dark, separate desktop/mobile (M-L) — PR5/PR6 — ⏳ Pending
+## Phase 7 — Redesign: whole-app reskin, light+dark, separate desktop/mobile (M-L) — PR5/PR6 — 🔄 In progress (PR5a implemented; awaiting checkpoint)
 
 Design language from the reference pic (neo-brutalism). Same routes, features, handlers and overall structure — presentation differs per breakpoint.
 
@@ -162,41 +162,41 @@ Design language from the reference pic (neo-brutalism). Same routes, features, h
 | Type | extrabold tight-leading sans headlines (Geist Sans 800, tracking-tight); card titles 15px semibold; meta 11–12px; NEW badge 9px bold | same |
 | Motion | buttons/cards press down into their shadow; `prefers-reduced-motion` disables | same |
 
-- [ ] Implement as Tailwind v4 `@theme` + CSS variables in `src/app/globals.css` (semantic tokens: `bg`, `surface`, `border`, `ink`, `muted`, `accent`, `shadow`, `success`, palette).
-- [ ] Sweep all hardcoded `zinc-*`/`indigo-*`/hex classes to tokens; fix `src/app/layout.tsx` hardcoded dark body classes; keep `next-themes` toggle.
-- [ ] Folder-tab accent colors cycle the palette deterministically per collection (replaces random tag colors in seed/create paths).
+- [x] Implement as Tailwind v4 `@theme` + CSS variables in `src/app/globals.css` (semantic tokens: `bg`, `surface`, `border`, `ink`, `muted`, `accent`, `shadow`, `success`, palette). Light values on `.light`, dark on `:root`; hard shadows, radii, `.brutal-card`, `.btn-primary`/`.btn-secondary`, `.icon-btn`, `.field`, `.badge-new`, `.press`/`.lift`, `focus-visible` ring, reduced-motion.
+- [ ] Sweep all hardcoded `zinc-*`/`indigo-*`/hex classes to tokens; fix `src/app/layout.tsx` hardcoded dark body classes; keep `next-themes` toggle. — **PR5a done:** root layout/body, shell, dashboard, `SavedItemCard`, primitives, dialogs, `CollectionsClient` color default; **remaining pages** (landing, login, inbox, item detail, favorites, continue, archive, collections, tags, settings) in PR5b/PR6.
+- [x] Folder-tab accent colors cycle the palette deterministically per collection (replaces random tag colors in seed/create paths): `src/lib/design.ts` (`FOLDER_PALETTE`, `paletteColorAt`, `collectionColorForCount`, `tagColorForName`, `collectionAccent`, `tagAccent`, `typeAccent`, `isNewItem`) + `design.test.ts`; `createCollection` cycles by existing count, `createTag` hashes the name; seed uses palette colors + local `/demo/*.svg` thumbnails/avatars.
 
-### 7.2 Shared primitives (restyle, same props/handlers) — ⏳ Pending
+### 7.2 Shared primitives (restyle, same props/handlers) — ✅ PR5a
 
-- [ ] Brutal card (2px border, radius, hard shadow, hover lift-by-shadow)
-- [ ] Icon button (bordered square), primary button (yellow, black border/text), quick-save input group
-- [ ] NEW badge (only items saved within N days, default N=7, real data)
-- [ ] Folder-tab card for collections (colored tab + icon tile + "N links" meta + title)
-- [ ] `StatusBadge`/`TagBadge` as bordered flat chips; `ProgressBar` as thick bordered track with yellow/green fill
-- [ ] Dialogs (`QuickSaveModal`, `SearchCommandModal`, `KeyboardShortcutsModal`) with 2px border + 6px hard shadow
+- [x] Brutal card (2px border, radius, hard shadow, hover lift-by-shadow): `.brutal-card` / `.lift`, `brutal-card` class on `SavedItemCard`, `EmptyState`, `CollectionFolderCard`, Continue cards, dialogs.
+- [x] Icon button (bordered square), primary button (yellow, black border/text), quick-save input group: `.icon-btn`, `.btn-primary`/`.btn-secondary`, `QuickSaveBar` (`#` prefix, clipboard paste, yellow `+`, metadata fetch → prefilled dialog via `QuickSaveContext`), `ThemeToggle`.
+- [x] NEW badge (only items saved within N days, default N=7, real data): `NewBadge` (`NEW` / `N NEW`), `isNewItem` for saved items, `newCount` SQL filter in `getUserCollections`/`getCollectionById`.
+- [x] Folder-tab card for collections (colored tab + icon tile + "N links" meta + title): `CollectionFolderCard`.
+- [x] `StatusBadge`/`TagBadge` as bordered flat chips; `ProgressBar` as thick bordered track with yellow/green fill.
+- [x] Dialogs (`QuickSaveModal`, `SearchCommandModal`, `KeyboardShortcutsModal`) with 2px border + 6px hard shadow: `QuickSaveModal` accepts `initialUrl`/`initialMetadata` (mount-on-open state), `SearchCommandModal` restyled (same search/keys), `KeyboardShortcutsModal` restyled + Escape-to-close.
 
-### 7.3 Desktop spec (≥1024px; 768–1023px = icon-only sidebar) — ⏳ Pending
+### 7.3 Desktop spec (≥1024px; 768–1023px = icon-only sidebar) — 🔄 PR5a (shell + dashboard done; landing/login in PR5b)
 
-- [ ] Left sidebar with 2px right border, yellow bordered logo tile, bordered nav rows, active item yellow fill + hard shadow, user/theme/logout at bottom
-- [ ] Header: bordered search trigger (⌘K) + yellow `+` Quick Save + theme toggle + avatar
-- [ ] Content max ~1200px; dashboard hero "Save now. Find anytime.", full-width quick-save row wired to metadata fetch + dialog, inbox banner (real count), "My Collections" folder-card grid (3–4 cols), Continue/Recent/Quick Wins grids (3 cols)
-- [ ] Saved-item cards with colored type icon tile, NEW badge, progress bar, star/external-link buttons visible on focus/touch
-- [ ] Landing (desktop): bordered hero, yellow CTAs, folder-card features; Login: centered bordered card with hard shadow
+- [x] Left sidebar with 2px right border, yellow bordered logo tile, bordered nav rows, active item yellow fill + hard shadow, user/theme/logout at bottom; 256px at ≥1024px, 80px icon-only rail at 768–1023px (`AppSidebar`).
+- [x] Header: greeting, bordered search trigger (⌘K), yellow `+` Quick Save, theme toggle, avatar dropdown (API keys, sign out, sign out all) (`AppHeader`, `hidden md:flex`).
+- [x] Content max ~1200px; dashboard hero "Save now. Find anytime.", wide quick-save row wired to metadata fetch + dialog, inbox banner (real `stats.inbox` → `/inbox`), "My Collections" folder-card grid (2/3/4 cols), Continue/Recent/Quick Wins/Recommended grids (3 cols at xl).
+- [x] Saved-item cards with colored type icon tile, NEW badge, progress bar, star/external-link/check/archive buttons visible on cards (32px bordered buttons) (`SavedItemCard` grid/list).
+- [ ] Landing (desktop): bordered hero, yellow CTAs, folder-card features; Login: centered bordered card with hard shadow *(PR5b)*.
 
-### 7.4 Mobile spec (<768px) — ⏳ Pending
+### 7.4 Mobile spec (<768px) — 🔄 PR5a (shell + dashboard done; landing/login in PR5b)
 
-- [ ] No sidebar: top bar with gear/settings left, inbox + search right
-- [ ] H1 two lines left-aligned ~32px; quick-save row with `#` prefix input + paste button + yellow `+`; inbox banner; 2-col folder-tab collections; 1-col saved item list cards
-- [ ] Bottom navigation decision at checkpoint: 4-item bordered bottom bar (Home, Inbox, Collections, Favorites) + yellow `+` — OR keep existing drawer; safe-area padding, 44px touch targets
-- [ ] Landing/login mobile: single column, stacked bordered cards, full-width yellow CTAs
+- [x] No sidebar: top bar with gear/settings left, inbox (+ count badge) + search right; gear opens a left profile sheet (nav, API keys, theme, shortcuts, sign out) (`MobileTopBar`).
+- [x] H1 two lines left-aligned 32px; quick-save row with `#` prefix input + paste button + yellow `+`; inbox banner; 2-col folder-tab collections; 1-col saved item cards (`grid-cols-1 sm:grid-cols-2 xl:grid-cols-3`).
+- [x] Bottom navigation: 4-item bordered bottom bar (Home, Inbox, Collections, Favorites) + raised yellow `+`, safe-area padding, ≥40px tiles/48px `+` (`MobileBottomNav`) — **implemented as default, pending checkpoint confirmation vs drawer**.
+- [ ] Landing/login mobile: single column, stacked bordered cards, full-width yellow CTAs *(PR5b)*.
 
-### 7.5 Rollout & verification — ⏳ Pending
+### 7.5 Rollout & verification — 🔄 In progress
 
-- [ ] PR5a: tokens + primitives + shell (sidebar/header/mobile top bar) — **screenshot checkpoint: approve tokens on dashboard desktop + mobile, light + dark before page rollout**
+- [ ] PR5a: tokens + primitives + shell (sidebar/header/mobile top bar) — **screenshot checkpoint: approve tokens on dashboard desktop + mobile, light + dark before page rollout** — **implemented; screenshots captured (1440 + 390 light & dark, 1024/768 light) + 22/22 CDP interaction checks, test-app 11/11, test-security 38 checks; awaiting user sign-off.**
 - [ ] PR5b/PR6: pages in order landing → login → dashboard → inbox → item detail/dialogs → favorites/continue/archive → collections(+detail) → tags
-- [ ] A11y: `focus-visible` rings, labelled inputs, AA contrast, decorative-vs-content alt text
-- [ ] Assets: replace hotlinked Unsplash branding/demo images with local assets; item thumbnails via `next/image`
-- [ ] Screenshot matrix: every route × {light, dark} × {1440px, 768px, 390px}; press-state and reduced-motion spot checks; no route/API/data-flow changes in redesign PRs
+- [ ] A11y: `focus-visible` rings, labelled inputs, AA contrast, decorative-vs-content alt text — **PR5a:** global 3px focus-visible ring, labelled icon/paste/search/profile controls, `aria-current`, dialog `aria-modal`/labels, yellow/black and dark-mode contrast checked on dashboard; remaining pages in PR5b/PR6.
+- [x] Assets: replace hotlinked Unsplash branding/demo images with local assets; item thumbnails via `next/image` — PR5a: 8 local SVG thumbnails + 2 avatars under `public/demo/`, seed + `RemoteImage` fallback (`isLocalImagePath`), allowlisted hosts still use `next/image`.
+- [ ] Screenshot matrix: every route × {light, dark} × {1440px, 768px, 390px}; press-state and reduced-motion spot checks; no route/API/data-flow changes in redesign PRs — **PR5a:** dashboard + shell captured at 1440 + 390 (light & dark) and 1024/768 (light), no horizontal overflow, console clean; full route matrix in PR6.
 
 ---
 
@@ -217,7 +217,7 @@ Design language from the reference pic (neo-brutalism). Same routes, features, h
 | PR2 | Phases 2+3 (migrations, constraints, transactions, authz) | Migration up/down on ephemeral PG, tenant-isolation tests | ✅ Completed |
 | PR3 | Phase 5 perf/pagination/search | Query-count sanity, pagination correctness tests | ✅ Completed |
 | PR4 | Phases 4+6 (metadata, lint 0, tests, CI) | CI green, lint 0 errors | ✅ Completed |
-| PR5 | Phase 7 tokens + shared components + shell | Screenshot sign-off (checkpoint) | ⏳ Pending |
+| PR5 | Phase 7 tokens + shared components + shell | Screenshot sign-off (checkpoint) | 🔄 In progress (PR5a awaiting sign-off) |
 | PR6 | Phase 7 page rollout | Route×theme screenshot matrix signed off | ⏳ Pending |
 | PR7 | Phase 8 docs/deploy | Staging smoke, secret rotation done | ⏳ Pending |
 
@@ -235,7 +235,7 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
 - [x] Migrations committed; fresh DB boots from migrations alone; prod never falls back to PGlite silently *(PR2: `drizzle/0000_init.sql` + down SQL; fresh/legacy up-down-up tests on ephemeral PGlite; prod refuses to boot without `DATABASE_URL`, unreachable `DATABASE_URL` fails loudly. Real Neon migration application still pending deploy — PR7)*
 - [x] Pagination correct under tag/collection filters; limits clamped; stats/search SQL-based *(PR3: `performance.test.ts` covers tag/collection filters before LIMIT, filtered totals, limit clamps 1–100, offset=0/negative/huge, deterministic tie order, single-query `getStats`, constant query counts 5 vs 50 items across `getItems`/`getStats`/`searchItems`/dashboard, case-preserving note snippets, wildcard escaping, batch tag creation; `test-security.mjs` §10 + `test-app.mjs` step 11 verify the HTTP API)*
 - [x] Lint 0 errors; CI green; no `error.message` leakage to clients *(PR1: no client `error.message` leakage done. PR2: lint 62 → 3 errors / 38 → 28 warnings. PR4: lint 0 errors / 0 warnings; `ThemeToggle` + `SearchCommandModal` refactored; GitHub Actions workflow added (`.github/workflows/ci.yml`), local gate green; no secret/env needed for build)*
-- [ ] Whole app reskinned to reference pic (neo-brutalist tokens, folder-tab cards, yellow primary) in light + dark, with separate desktop and mobile layouts per Phase 7.3/7.4, same routes/features, screenshot matrix (1440/768/390px) approved *(PR5/PR6)*
+- [ ] Whole app reskinned to reference pic (neo-brutalist tokens, folder-tab cards, yellow primary) in light + dark, with separate desktop and mobile layouts per Phase 7.3/7.4, same routes/features, screenshot matrix (1440/768/390px) approved *(PR5/PR6; PR5a: tokens, primitives, shell + dashboard reskinned and screenshot-checked in light + dark at 1440/1024/768/390 — remaining routes in PR5b/PR6)*
 - [ ] README/env/deploy docs match reality; prod secret rotated, demo users purged *(PR1/PR2 updated README env + `.env.example` + migration workflow; final docs, prod secret rotation and demo purge in PR7)*
 
 ---
@@ -318,3 +318,19 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
   - Wiped `.data/pglite` + `npm run db:seed`: migrations + seed pass with 0002.
   - Dev server (`METADATA_OFFLINE=true`): `node scripts/test-app.mjs` **11/11 pass**; `node scripts/test-security.mjs` **38 checks pass**; post-run demo state restored (8 items, 9 tags, 5 collections; Alice 1 item, 0 test tags). SSR route smoke: `/`, `/login` (unauth) 200; authenticated `/dashboard`, `/inbox`, `/continue`, `/favorites`, `/archive`, `/collections`, `/collections/[id]`, `/item/[id]`, `/tags`, `/settings/api-keys` all 200.
 - **Caveats / follow-ups:** real Neon/Postgres still needs `npm run db:migrate` to apply 0002 (and 0001 if not yet applied) before deploy — tracked in PR7. Reading-time estimates are a 200-wpm heuristic on visible HTML text (English-centric; capped 60 min); no headless browser/Playwright screenshot check yet (optional, and visual redesign starts in PR5).
+
+### PR5a — Phase 7 redesign part A (tokens, primitives, shell, dashboard checkpoint) — 🔄 In progress, awaiting screenshot sign-off (2026-12-28)
+
+- Branch: `main` — single PR5a commit directly on `main` (no PR). PR5b/PR6 (remaining pages) intentionally withheld until the user approves the checkpoint.
+- **Design tokens (`src/app/globals.css`, Tailwind v4 `@theme inline`):** dark-first `:root` (`bg #141412`, `surface #1E1E1B`, `surface-2 #272722`, ink/border/shadow `#F4F1E6`, muted `#B8B4A6`, accent yellow `#FFCE2E` on `#111`, success `#25C48B` on `#173B2E`, danger `#FF8A8E`) + `.light` overrides (`bg #FFFEF8`, `surface #FFFFFF`, `surface-2 #F4F1E6`, ink/border/shadow `#111111`, muted `#5F5D55`, success-soft `#E3F6EE`, danger `#C0282D`, focus `#2B62D9`); palette pink/orange/yellow/blue/gray/red; radii 16/12/10/6px; hard shadows `shadow-brutal-xs/sm/(default)/lg/xl` = 2/3/4/6/8px; component classes `.brutal-card`, `.btn-primary`, `.btn-secondary`, `.icon-btn`, `.icon-btn-accent`, `.field`, `.badge-new`, `.press`, `.lift`, `.focus-ring-group`, `.selected-outline`, `.animate-dialog`, `.animate-sheet-in`; global 3px `:focus-visible` ring; reduced-motion disables press/lift transforms. `layout.tsx` body uses tokens (`bg-bg font-sans text-ink`); `next-themes` keeps dark default + class strategy.
+- **Shared primitives / data:** `src/lib/design.ts` (+ `design.test.ts`): `FOLDER_PALETTE`, `paletteColorAt`, `collectionColorForCount`, `tagColorForName`, `collectionAccent`, `tagAccent`, `typeAccent`, `isNewItem`/`NEW_ITEM_WINDOW_DAYS = 7`; `collections.service.ts` cycles palette colors by existing count + SQL `newCount` (`savedAt >= now - 7d`) in `getUserCollections`/`getCollectionById`; `tags.service.ts` hashes names to palette; `CollectionsClient` stops hardcoding a collection color; seed uses palette colors + local assets and backdates some `savedAt` for a real NEW/lapsed mix (demo: 2 inbox, 3 continue, 4 favorites, 5 collections, 9 tags). New/restyled: `NewBadge`, `CollectionFolderCard`, `QuickSaveBar` (`#` prefix, clipboard paste, yellow `+`, `/api/metadata` fetch → prefilled `QuickSaveModal`), `StatusBadge`, `TagBadge`, `ProgressBar`, `EmptyState`, `ThemeToggle`, `SavedItemCard` (grid/list, colored type tile, NEW badge, progress, 32px bordered action buttons), `QuickSaveModal` (`initialUrl`/`initialMetadata` props), `SearchCommandModal`, `KeyboardShortcutsModal` (+ Escape close), `RemoteImage` (`isLocalImagePath` → plain `<img>` for local/non-allowlisted URLs); local demo SVGs under `public/demo/` (8 thumbnails + 2 avatars).
+- **Shell:** `AppShell` (desktop sidebar + header, mobile top bar + bottom nav, `QuickSaveContext` providing `openQuickSave(seed?)`), `AppSidebar` (256px full sidebar at lg, 80px icon-only rail at md, yellow active item + hard shadow, user/theme/help/logout footer), `AppHeader` (greeting, search trigger, yellow `+`, `ThemeToggle`, avatar dropdown), `MobileTopBar` (opaque sticky bar: gear → left profile sheet with 7 nav links + API keys/theme/shortcuts/sign out; inbox count badge; search), `MobileBottomNav` (Home/Inbox/yellow `+`/Collections/Favorites, safe-area padding), `nav-items.ts`.
+- **Dashboard:** `dashboard/page.tsx` + `DashboardClient.tsx` reskinned with server data + local `overrides` map (survives `router.refresh()`), hero "Save now. Find anytime.", quick-save row, inbox banner (real `stats.inbox`), "My Collections" folder-tab grid (2/3/4 cols), Continue / Recent / Quick Wins / Recommended sections using the existing `SavedItemCard`.
+- **Verification:**
+  - `npm run lint`: 0 errors / 0 warnings. `npx tsc --noEmit`: pass.
+  - `npm run build`: pass with `.env.local` temporarily removed (no `AUTH_SECRET`/`DATABASE_URL`).
+  - `npm test`: **14 files / 242 tests pass** (was 13 / 237; +`design.test.ts` 5 tests).
+  - DB reseeded from scratch (`.data/pglite` wiped → `npm run db:migrate` → `npm run db:seed`).
+  - Dev server (`METADATA_OFFLINE=true`): `node scripts/test-app.mjs` 11/11 pass; `node scripts/test-security.mjs` 38 checks pass.
+  - Headless Chrome (CDP) screenshots of `/dashboard`: 1440×900 light + dark (full 4246px), 1024×820 light, 768×1024 light (80px icon-only rail, full 5550px), 390×844 light (sticky top bar, scroll segments y700/y1500/y2300/y3100) + dark (full 9731px); no horizontal overflow, no broken images, zero console errors/exceptions, correct `light`/`dark` html class, all 10 local demo assets 200 `image/svg+xml`. Interaction script: **22/22 checks pass** (theme toggle light↔dark + `localStorage`, quick-save bar → metadata → prefilled modal, header Save blank modal, Cancel/Escape close, search palette with results, account menu open/backdrop close, `?` shortcuts + Escape, mobile shell/top bar/bottom nav, gear profile sheet with 7 links, bottom-nav `+` modal, mobile search, 768px 80px icon-only rail, zero console errors). Open states captured: quick-save modal (desktop/mobile), search palette, account menu, shortcuts modal, mobile profile sheet.
+- **Caveats / follow-ups:** checkpoint sign-off pending before PR5b/PR6; remaining routes (landing, login, inbox, item detail, favorites, continue, archive, collections, collections/[id], tags, settings/api-keys) still use legacy styling; the Phase 7.1 sweep checkbox stays open until PR5b/PR6 completes. Next.js dev indicator (`nextjs-portal`) overlaps the shell footer in `next dev` only (removed for captures; absent in production build). Screenshot/interaction tooling lives outside the repo (`C:\Users\ADMIN\AppData\Local\Temp\opencode\shots-pr5a.mjs`, `interact-pr5a.mjs`; PNGs in `shots-pr5a/`).

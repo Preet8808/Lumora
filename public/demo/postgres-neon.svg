@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="Postgres on Neon illustration">
+  <rect width="800" height="450" fill="#F0568A"/>
+  <rect x="54" y="58" width="330" height="334" rx="26" fill="#FFFEF8" stroke="#111111" stroke-width="12"/>
+  <text x="84" y="130" font-family="Arial, Helvetica, sans-serif" font-size="46" font-weight="900" fill="#111111">50M ROWS</text>
+  <text x="84" y="176" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="800" fill="#111111">POSTGRES ON NEON</text>
+  <g transform="translate(92 220)">
+    <rect x="0" y="42" width="250" height="86" rx="18" fill="#2B62D9" stroke="#111111" stroke-width="9"/>
+    <ellipse cx="125" cy="42" rx="125" ry="40" fill="#FFCE2E" stroke="#111111" stroke-width="9"/>
+    <path d="M0 42v86c0 22 56 40 125 40s125-18 125-40V42" fill="none" stroke="#111111" stroke-width="9"/>
+    <path d="M2 86c14 20 64 34 123 34s110-14 123-34" fill="none" stroke="#111111" stroke-width="7"/>
+  </g>
+  <g transform="translate(520 70)">
+    <path d="M120 0 20 190h92l-30 142 142-212h-98l58-120z" fill="#FFCE2E" stroke="#111111" stroke-width="12" stroke-linejoin="round"/>
+  </g>
+  <circle cx="646" cy="366" r="42" fill="#FFFEF8" stroke="#111111" stroke-width="10"/>
+  <circle cx="646" cy="366" r="16" fill="#25C48B" stroke="#111111" stroke-width="7"/>
+</svg>

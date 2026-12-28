@@ -4,12 +4,15 @@ import { eq, and, asc, ne, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { isUniqueViolation } from "@/lib/db/errors";
 import { ConflictError, ValidationError } from "./errors";
+import { NEW_ITEM_WINDOW_MS, collectionColorForCount } from "@/lib/design";
 
 export const COLLECTION_NAME_MAX_LENGTH = 100;
 export const COLLECTION_DESCRIPTION_MAX_LENGTH = 500;
 
 export interface CollectionWithCount extends Collection {
   itemCount: number;
+  /** Items in this collection saved within the NEW badge recency window. */
+  newCount: number;
 }
 
 export async function getUserCollections(
@@ -26,26 +29,36 @@ export async function getUserCollections(
 
   if (!userCollections.length) return [];
 
-  // Only count links to items owned by this user.
+  // Only count links to items owned by this user; `newCount` uses real `savedAt`
+  // timestamps inside the NEW recency window.
+  const newSince = new Date(Date.now() - NEW_ITEM_WINDOW_MS);
   const counts = await db
     .select({
       collectionId: itemCollections.collectionId,
       count: sql<number>`count(*)::int`,
+      newCount: sql<number>`(count(*) filter (where ${savedItems.savedAt} >= ${newSince}))::int`,
     })
     .from(itemCollections)
     .innerJoin(savedItems, eq(itemCollections.itemId, savedItems.id))
     .where(eq(savedItems.userId, userId))
     .groupBy(itemCollections.collectionId);
 
-  const countMap = new Map<string, number>();
+  const countMap = new Map<string, { itemCount: number; newCount: number }>();
   for (const row of counts) {
-    countMap.set(row.collectionId, Number(row.count) || 0);
+    countMap.set(row.collectionId, {
+      itemCount: Number(row.count) || 0,
+      newCount: Number(row.newCount) || 0,
+    });
   }
 
-  return userCollections.map((collection) => ({
-    ...collection,
-    itemCount: countMap.get(collection.id) || 0,
-  }));
+  return userCollections.map((collection) => {
+    const tally = countMap.get(collection.id);
+    return {
+      ...collection,
+      itemCount: tally?.itemCount ?? 0,
+      newCount: tally?.newCount ?? 0,
+    };
+  });
 }
 
 export async function getCollectionById(
@@ -63,9 +76,11 @@ export async function getCollectionById(
 
   if (!collection) return null;
 
+  const newSince = new Date(Date.now() - NEW_ITEM_WINDOW_MS);
   const [countResult] = await db
     .select({
       count: sql<number>`count(*)::int`,
+      newCount: sql<number>`(count(*) filter (where ${savedItems.savedAt} >= ${newSince}))::int`,
     })
     .from(itemCollections)
     .innerJoin(savedItems, eq(itemCollections.itemId, savedItems.id))
@@ -79,6 +94,7 @@ export async function getCollectionById(
   return {
     ...collection,
     itemCount: Number(countResult?.count) || 0,
+    newCount: Number(countResult?.newCount) || 0,
   };
 }
 
@@ -101,6 +117,16 @@ export async function createCollection(
 
   if (existing) throw new ConflictError("A collection with that name already exists");
 
+  // New collections cycle the palette deterministically by creation order.
+  let color = data.color;
+  if (!color) {
+    const [existingCount] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(collections)
+      .where(eq(collections.userId, userId));
+    color = collectionColorForCount(Number(existingCount?.count) || 0);
+  }
+
   try {
     const [newCollection] = await db
       .insert(collections)
@@ -109,7 +135,7 @@ export async function createCollection(
         userId,
         name,
         description,
-        color: data.color || "#3b82f6",
+        color,
         icon: data.icon || "folder",
         createdAt: new Date(),
         updatedAt: new Date(),

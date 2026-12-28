@@ -3,6 +3,7 @@
 import Image from "next/image";
 import React, { useState } from "react";
 import { isOptimizableImageUrl } from "@/lib/images";
+import { cn } from "@/lib/utils";
 
 interface RemoteImageProps {
   src: string;
@@ -67,12 +68,13 @@ export function RemoteImage({
   }
 
   return (
-    // Non-allowlisted hosts cannot use the Next optimizer; keep graceful support.
+    // Non-allowlisted hosts and local assets cannot use the Next optimizer;
+    // keep graceful support and mirror `fill` positioning for layout parity.
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
       alt={alt}
-      className={className}
+      className={cn(fill && "absolute inset-0 h-full w-full", className)}
       loading={priority ? "eager" : "lazy"}
       decoding="async"
       onError={() => setFailedSrc(src)}

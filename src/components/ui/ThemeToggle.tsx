@@ -3,30 +3,41 @@
 import React, { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Sun, Moon } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 // Hydration-safe "is mounted" flag without calling setState inside an effect.
 const subscribe = () => () => {};
 const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 
-export function ThemeToggle() {
+interface ThemeToggleProps {
+  className?: string;
+}
+
+export function ThemeToggle({ className }: ThemeToggleProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
 
   if (!mounted) {
-    return <div className="w-8 h-8 rounded-lg bg-zinc-800/40" aria-hidden="true" />;
+    return <div className={cn("icon-btn", className)} aria-hidden="true" />;
   }
 
   const isDark = resolvedTheme === "dark";
+  const label = isDark ? "Switch to light theme" : "Switch to dark theme";
 
   return (
     <button
       type="button"
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="p-2 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60 transition-colors cursor-pointer"
-      title={isDark ? "Switch to light theme" : "Switch to dark theme"}
+      className={cn("icon-btn", className)}
+      title={label}
+      aria-label={label}
     >
-      {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-400" />}
+      {isDark ? (
+        <Sun className="h-[18px] w-[18px] text-ink" strokeWidth={2.5} />
+      ) : (
+        <Moon className="h-[18px] w-[18px] text-ink" strokeWidth={2.5} />
+      )}
     </button>
   );
 }

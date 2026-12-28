@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="Raft consensus illustration">
+  <rect width="800" height="450" fill="#FFCE2E"/>
+  <g stroke="#111111" stroke-width="10" stroke-linecap="round">
+    <path d="M205 170 400 96l195 74"/>
+    <path d="M205 170 400 330l195-160"/>
+    <path d="M400 96v234"/>
+  </g>
+  <g stroke="#111111" stroke-width="12">
+    <rect x="72" y="128" width="180" height="112" rx="22" fill="#FFFEF8"/>
+    <rect x="304" y="38" width="192" height="116" rx="22" fill="#F0568A"/>
+    <rect x="306" y="322" width="188" height="96" rx="22" fill="#FFFEF8"/>
+    <rect x="536" y="118" width="192" height="122" rx="22" fill="#2B62D9"/>
+  </g>
+  <text x="162" y="178" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="900" fill="#111111">NODE 1</text>
+  <text x="162" y="210" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="800" fill="#111111">follower</text>
+  <text x="400" y="92" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="900" fill="#111111">LEADER</text>
+  <text x="400" y="126" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="800" fill="#111111">term 7</text>
+  <text x="400" y="368" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="900" fill="#111111">NODE 3</text>
+  <text x="400" y="398" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="800" fill="#111111">follower</text>
+  <text x="632" y="178" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="900" fill="#FFFEF8">NODE 4</text>
+  <text x="632" y="210" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="800" fill="#FFFEF8">candidate</text>
+  <text x="400" y="438" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="900" fill="#111111" letter-spacing="3">RAFT CONSENSUS</text>
+</svg>

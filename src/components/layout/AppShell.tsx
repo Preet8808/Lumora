@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { AppSidebar } from "./AppSidebar";
 import { AppHeader } from "./AppHeader";
+import { MobileTopBar } from "./MobileTopBar";
+import { MobileBottomNav } from "./MobileBottomNav";
+import { QuickSaveContext, type QuickSaveSeed } from "./quick-save-context";
 import { QuickSaveModal } from "@/components/dialogs/QuickSaveModal";
 import { SearchCommandModal } from "@/components/dialogs/SearchCommandModal";
 import { KeyboardShortcutsModal } from "@/components/dialogs/KeyboardShortcutsModal";
@@ -29,30 +32,41 @@ export function AppShell({ children, user, initialStats }: AppShellProps) {
   const router = useRouter();
   const [stats, setStats] = useState(initialStats);
   const [isQuickSaveOpen, setIsQuickSaveOpen] = useState(false);
+  const [quickSaveSeed, setQuickSaveSeed] = useState<QuickSaveSeed | undefined>(undefined);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Global Keyboard Shortcuts Listener
+  const openQuickSave = useCallback((seed?: QuickSaveSeed) => {
+    setQuickSaveSeed(seed);
+    setIsQuickSaveOpen(true);
+  }, []);
+
+  const closeQuickSave = useCallback(() => {
+    setIsQuickSaveOpen(false);
+    setQuickSaveSeed(undefined);
+  }, []);
+
+  // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const activeTag = document.activeElement?.tagName.toLowerCase();
       const isInputFocused =
-        activeTag === "input" || activeTag === "textarea" || (document.activeElement as HTMLElement)?.isContentEditable;
+        activeTag === "input" ||
+        activeTag === "textarea" ||
+        (document.activeElement as HTMLElement | null)?.isContentEditable;
 
-      // ⌘K or Ctrl+K always triggers Search Command
+      // ⌘K / Ctrl+K always triggers search
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
         return;
       }
 
-      // Ignore single character shortcuts if user is typing in an input
       if (isInputFocused) return;
 
       if (e.key === "n" || e.key === "N") {
         e.preventDefault();
-        setIsQuickSaveOpen(true);
+        openQuickSave();
       } else if (e.key === "i" || e.key === "I") {
         e.preventDefault();
         router.push("/inbox");
@@ -73,62 +87,86 @@ export function AppShell({ children, user, initialStats }: AppShellProps) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [router]);
+  }, [router, openQuickSave]);
 
-  const refreshStats = async () => {
+  const refreshStats = useCallback(async () => {
     try {
       const res = await fetch("/api/items?limit=1");
       if (res.ok) {
         const data = await res.json();
         if (data.stats) setStats(data.stats);
       }
-    } catch {}
-  };
+    } catch {
+      // Stats refresh is best-effort; the next navigation refreshes them.
+    }
+  }, []);
 
-  const handleItemSaved = () => {
+  const handleItemSaved = useCallback(() => {
     refreshStats();
     router.refresh();
-  };
+  }, [refreshStats, router]);
+
+  const handleLogout = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  }, [router]);
+
+  const handleLogoutAll = useCallback(async () => {
+    await fetch("/api/auth/logout-all", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  }, [router]);
 
   return (
-    <div className="flex min-h-screen bg-zinc-950 text-zinc-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
-      {/* Desktop Sidebar */}
-      <AppSidebar
-        stats={stats}
-        onOpenQuickSave={() => setIsQuickSaveOpen(true)}
-        onOpenShortcuts={() => setIsShortcutsOpen(true)}
-      />
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <AppHeader
-          userName={user.name}
-          onOpenSearch={() => setIsSearchOpen(true)}
-          onOpenQuickSave={() => setIsQuickSaveOpen(true)}
-          onToggleMobileMenu={() => setMobileMenuOpen(!mobileMenuOpen)}
+    <QuickSaveContext.Provider value={{ openQuickSave }}>
+      <div className="flex min-h-screen bg-bg text-ink antialiased">
+        <AppSidebar
+          user={user}
+          stats={stats}
+          onOpenQuickSave={() => openQuickSave()}
+          onOpenShortcuts={() => setIsShortcutsOpen(true)}
+          onLogout={handleLogout}
         />
 
-        <main className="flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto">
-          {children}
-        </main>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <AppHeader
+            userName={user.name}
+            userEmail={user.email}
+            onOpenSearch={() => setIsSearchOpen(true)}
+            onOpenQuickSave={() => openQuickSave()}
+            onLogout={handleLogout}
+            onLogoutAll={handleLogoutAll}
+          />
+
+          <MobileTopBar
+            user={user}
+            stats={stats}
+            onOpenSearch={() => setIsSearchOpen(true)}
+            onOpenShortcuts={() => setIsShortcutsOpen(true)}
+            onLogout={handleLogout}
+            onLogoutAll={handleLogoutAll}
+          />
+
+          <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-28 pt-3 md:px-6 md:pb-12 md:pt-6 lg:px-8 lg:pt-8">
+            {children}
+          </main>
+        </div>
+
+        <MobileBottomNav onOpenQuickSave={() => openQuickSave()} />
       </div>
 
-      {/* Modals */}
       <QuickSaveModal
         isOpen={isQuickSaveOpen}
-        onClose={() => setIsQuickSaveOpen(false)}
+        onClose={closeQuickSave}
         onItemSaved={handleItemSaved}
+        initialUrl={quickSaveSeed?.url}
+        initialMetadata={quickSaveSeed?.metadata}
       />
 
-      <SearchCommandModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-      />
+      <SearchCommandModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
 
-      <KeyboardShortcutsModal
-        isOpen={isShortcutsOpen}
-        onClose={() => setIsShortcutsOpen(false)}
-      />
-    </div>
+      <KeyboardShortcutsModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
+    </QuickSaveContext.Provider>
   );
 }

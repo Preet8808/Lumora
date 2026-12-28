@@ -23,6 +23,11 @@ export const REMOTE_IMAGE_PATTERNS: RemoteImagePattern[] = [
   { protocol: "https", hostname: "www.google.com", pathname: "/s2/favicons" },
 ];
 
+/** Same-origin asset paths (e.g. `/demo/thumb.svg`) render directly via `<img>`. */
+export function isLocalImagePath(url: string | null | undefined): boolean {
+  return !!url && url.startsWith("/") && !url.startsWith("//");
+}
+
 export function isOptimizableImageUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   try {

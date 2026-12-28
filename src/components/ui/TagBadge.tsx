@@ -2,6 +2,8 @@
 
 import React from "react";
 import { cn } from "@/lib/utils";
+import { tagAccent } from "@/lib/design";
+import { X } from "lucide-react";
 
 interface TagBadgeProps {
   name: string;
@@ -21,6 +23,7 @@ export function TagBadge({
   size = "sm",
 }: TagBadgeProps) {
   const formattedName = name.startsWith("#") ? name : `#${name}`;
+  const accent = tagAccent({ name, color });
 
   return (
     <span
@@ -31,16 +34,16 @@ export function TagBadge({
         }
       }}
       className={cn(
-        "inline-flex items-center gap-1 rounded-md font-medium transition-all",
-        size === "sm" ? "text-[11px] px-2 py-0.5" : "text-xs px-2.5 py-1",
-        "bg-zinc-800/60 text-zinc-300 border border-zinc-700/40",
-        onClick && "hover:bg-zinc-700/60 hover:text-white cursor-pointer",
+        "inline-flex items-center gap-1.5 rounded-badge border-2 border-border bg-surface font-bold leading-none text-ink transition-colors",
+        size === "sm" ? "px-1.5 py-1 text-[11px]" : "px-2 py-1.5 text-xs",
+        onClick && "cursor-pointer hover:bg-surface-2",
         className
       )}
     >
       <span
-        className="w-1.5 h-1.5 rounded-full shrink-0"
-        style={{ backgroundColor: color || "#6366f1" }}
+        aria-hidden="true"
+        className="h-2 w-2 shrink-0 rounded-[2px] border border-[#111]"
+        style={{ backgroundColor: accent }}
       />
       <span>{formattedName}</span>
       {onRemove && (
@@ -50,9 +53,10 @@ export function TagBadge({
             e.stopPropagation();
             onRemove();
           }}
-          className="ml-0.5 hover:text-red-400 text-zinc-400 focus:outline-none"
+          aria-label={`Remove ${formattedName}`}
+          className="ml-0.5 rounded-[3px] text-muted transition-colors hover:text-ink focus-visible:outline-2"
         >
-          ×
+          <X className="h-3 w-3" strokeWidth={3} />
         </button>
       )}
     </span>

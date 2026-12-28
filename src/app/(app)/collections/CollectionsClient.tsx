@@ -15,7 +15,6 @@ export function CollectionsClient({ initialCollections }: CollectionsClientProps
   const [isCreating, setIsCreating] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const color = "#6366f1";
   const [saving, setSaving] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -46,12 +45,12 @@ export function CollectionsClient({ initialCollections }: CollectionsClientProps
       const res = await fetch("/api/collections", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), description: description.trim(), color }),
+        body: JSON.stringify({ name: name.trim(), description: description.trim() }),
       });
       const data = await res.json().catch(() => ({}));
 
       if (res.ok) {
-        setCollections([...collections, { ...data.collection, itemCount: 0 }]);
+        setCollections([...collections, { ...data.collection, itemCount: 0, newCount: 0 }]);
         setName("");
         setDescription("");
         setIsCreating(false);

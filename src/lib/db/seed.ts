@@ -13,6 +13,7 @@ import {
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
 import { eq } from "drizzle-orm";
+import { FOLDER_PALETTE, tagColorForName } from "../design";
 
 export async function seedDatabase() {
   // Demo accounts use well-known credentials and must never be seeded into a
@@ -37,7 +38,7 @@ export async function seedDatabase() {
       email: demoEmail,
       name: "Alex Chen",
       passwordHash,
-      image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+      image: "/demo/avatar-alex.svg",
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -55,7 +56,7 @@ export async function seedDatabase() {
       email: aliceEmail,
       name: "Alice Vance",
       passwordHash,
-      image: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
+      image: "/demo/avatar-alice.svg",
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -70,18 +71,23 @@ export async function seedDatabase() {
     return { success: true, message: "Database already seeded for demo user", user: demoUser };
   }
 
-  // 1. Create Tags
-  const tagList = [
-    { id: randomUUID(), name: "react", color: "#3b82f6" },
-    { id: randomUUID(), name: "nextjs", color: "#10b981" },
-    { id: randomUUID(), name: "backend", color: "#6366f1" },
-    { id: randomUUID(), name: "redis", color: "#ef4444" },
-    { id: randomUUID(), name: "databases", color: "#f59e0b" },
-    { id: randomUUID(), name: "systems", color: "#8b5cf6" },
-    { id: randomUUID(), name: "design", color: "#ec4899" },
-    { id: randomUUID(), name: "career", color: "#06b6d4" },
-    { id: randomUUID(), name: "ai", color: "#84cc16" },
+  // 1. Create Tags (palette colors derived deterministically from the name)
+  const tagNames = [
+    "react",
+    "nextjs",
+    "backend",
+    "redis",
+    "databases",
+    "systems",
+    "design",
+    "career",
+    "ai",
   ];
+  const tagList = tagNames.map((name) => ({
+    id: randomUUID(),
+    name,
+    color: tagColorForName(name),
+  }));
 
   const now = new Date();
   await db.insert(tags).values(
@@ -96,41 +102,41 @@ export async function seedDatabase() {
 
   const getTagId = (name: string) => tagList.find((t) => t.name === name)?.id;
 
-  // 2. Create Collections
+  // 2. Create Collections (folder-tab accents cycle the palette in order)
   const colList = [
     {
       id: randomUUID(),
       name: "Backend Engineering",
       description: "Distributed systems, databases, caching & concurrency",
-      color: "#6366f1",
+      color: FOLDER_PALETTE[0],
       icon: "server",
     },
     {
       id: randomUUID(),
       name: "React Learning",
       description: "Component patterns, RSC, modern frontend state",
-      color: "#3b82f6",
+      color: FOLDER_PALETTE[1],
       icon: "code",
     },
     {
       id: randomUUID(),
       name: "System Design",
       description: "Architecture blueprints, consensus algorithms, scalability",
-      color: "#f59e0b",
+      color: FOLDER_PALETTE[2],
       icon: "layers",
     },
     {
       id: randomUUID(),
       name: "AI Resources",
       description: "LLMs, embeddings, RAG pipelines, agents",
-      color: "#10b981",
+      color: FOLDER_PALETTE[3],
       icon: "cpu",
     },
     {
       id: randomUUID(),
       name: "Career",
       description: "Engineering growth, interview prep, team leadership",
-      color: "#ec4899",
+      color: FOLDER_PALETTE[4],
       icon: "compass",
     },
   ];
@@ -177,7 +183,7 @@ export async function seedDatabase() {
       description: "Complete walkthrough of building an in-memory key-value database engine with event loops, RESP protocol, and LRU cache eviction.",
       domain: "youtube.com",
       type: "youtube",
-      thumbnailUrl: "https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=800&auto=format&fit=crop&q=80",
+      thumbnailUrl: "/demo/redis-clone.svg",
       faviconUrl: "https://www.google.com/s2/favicons?domain=youtube.com&sz=128",
       author: "CodeCraft Studios",
       duration: 42,
@@ -195,7 +201,7 @@ export async function seedDatabase() {
       description: "Beautifully designed components that you can copy and paste into your apps. Accessible. Customizable. Open Source.",
       domain: "github.com",
       type: "github",
-      thumbnailUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop&q=80",
+      thumbnailUrl: "/demo/shadcn-ui.svg",
       faviconUrl: "https://www.google.com/s2/favicons?domain=github.com&sz=128",
       author: "shadcn",
       duration: 12,
@@ -215,7 +221,7 @@ export async function seedDatabase() {
       description: "A comprehensive deep dive into React Server Components, streaming SSR, and how the payload boundaries work in modern Next.js.",
       domain: "vercel.com",
       type: "article",
-      thumbnailUrl: "https://images.unsplash.com/photo-1633356122544-f134324a6cee?w=800&auto=format&fit=crop&q=80",
+      thumbnailUrl: "/demo/react-server-components.svg",
       faviconUrl: "https://www.google.com/s2/favicons?domain=vercel.com&sz=128",
       author: "Guillermo Rauch",
       duration: 14,
@@ -233,7 +239,7 @@ export async function seedDatabase() {
       description: "Production architectural lessons on connection pooling, prepared statements, and autoscaling compute endpoints.",
       domain: "reddit.com",
       type: "reddit",
-      thumbnailUrl: "https://images.unsplash.com/photo-1544383835-bda2bc66a55d?w=800&auto=format&fit=crop&q=80",
+      thumbnailUrl: "/demo/postgres-neon.svg",
       faviconUrl: "https://www.google.com/s2/favicons?domain=reddit.com&sz=128",
       author: "u/db_ninja",
       duration: 8,
@@ -251,7 +257,7 @@ export async function seedDatabase() {
       description: "Visual explanation of leader election, log replication, and split-brain safety in consensus-based clusters.",
       domain: "youtube.com",
       type: "youtube",
-      thumbnailUrl: "https://images.unsplash.com/photo-1504639725590-34d0984388bd?w=800&auto=format&fit=crop&q=80",
+      thumbnailUrl: "/demo/raft-consensus.svg",
       faviconUrl: "https://www.google.com/s2/favicons?domain=youtube.com&sz=128",
       author: "Secret Algorithm Society",
       duration: 28,
@@ -269,14 +275,14 @@ export async function seedDatabase() {
       description: "Universal authentication for modern web applications. Supports OAuth 2.0, WebAuthn, JWT, and session persistence.",
       domain: "authjs.dev",
       type: "article",
-      thumbnailUrl: "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=800&auto=format&fit=crop&q=80",
+      thumbnailUrl: "/demo/authjs.svg",
       faviconUrl: "https://www.google.com/s2/favicons?domain=authjs.dev&sz=128",
       author: "Auth.js Core Team",
       duration: 15,
       status: "FINISHED",
       isFavorite: true,
       progress: 100,
-      savedAt: new Date(Date.now() - 1000 * 60 * 60 * 120),
+      savedAt: new Date(Date.now() - 1000 * 60 * 60 * 240), // 10 days ago
       tagNames: ["nextjs", "backend"],
       colNames: ["React Learning"],
       note: "Reference for setting up edge-compatible JWT session cookie signing.",
@@ -287,7 +293,7 @@ export async function seedDatabase() {
       description: "Principles of subtle motion design, haptics, and responsive feedback loops in modern digital interfaces.",
       domain: "uxdesign.cc",
       type: "article",
-      thumbnailUrl: "https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?w=800&auto=format&fit=crop&q=80",
+      thumbnailUrl: "/demo/micro-interactions.svg",
       faviconUrl: "https://www.google.com/s2/favicons?domain=medium.com&sz=128",
       author: "Sarah Jenkins",
       duration: 7,
@@ -305,7 +311,7 @@ export async function seedDatabase() {
       description: "Used by some of the world's largest companies, Next.js enables you to create full-stack Web applications by extending the latest React features.",
       domain: "github.com",
       type: "github",
-      thumbnailUrl: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=800&auto=format&fit=crop&q=80",
+      thumbnailUrl: "/demo/nextjs.svg",
       faviconUrl: "https://www.google.com/s2/favicons?domain=github.com&sz=128",
       author: "vercel",
       duration: 15,
@@ -314,7 +320,7 @@ export async function seedDatabase() {
       status: "WANT_TO_READ",
       isFavorite: false,
       progress: 0,
-      savedAt: new Date(Date.now() - 1000 * 60 * 60 * 96),
+      savedAt: new Date(Date.now() - 1000 * 60 * 60 * 288), // 12 days ago
       tagNames: ["nextjs", "react"],
       colNames: ["React Learning"],
       note: null,

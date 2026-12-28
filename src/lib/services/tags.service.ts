@@ -4,6 +4,7 @@ import { eq, and, asc, ne, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { isUniqueViolation } from "@/lib/db/errors";
 import { ConflictError, ValidationError } from "./errors";
+import { tagColorForName } from "@/lib/design";
 
 export const TAG_NAME_MAX_LENGTH = 50;
 
@@ -76,7 +77,7 @@ export async function createTag(
         id: randomUUID(),
         userId,
         name: cleanName,
-        color: color || "#6366f1",
+        color: color || tagColorForName(cleanName),
       })
       .onConflictDoNothing()
       .returning();

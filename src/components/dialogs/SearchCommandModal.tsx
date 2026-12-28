@@ -10,6 +10,7 @@ import {
   Star,
   Loader2,
   Filter,
+  Play,
 } from "lucide-react";
 import { YoutubeIcon, GithubIcon } from "@/components/ui/Icons";
 import type { SearchResultItem } from "@/lib/services/search.service";
@@ -27,6 +28,80 @@ interface SearchCommandModalProps {
 export function SearchCommandModal(props: SearchCommandModalProps) {
   if (!props.isOpen) return null;
   return <SearchCommandModalContent {...props} />;
+}
+
+function TypeTile({ type }: { type: string }) {
+  const tile =
+    type === "youtube"
+      ? "bg-red"
+      : type === "github"
+        ? "bg-gray"
+        : type === "reddit"
+          ? "bg-orange"
+          : type === "article"
+            ? "bg-blue"
+            : "bg-yellow";
+
+  return (
+    <span
+      className={cn(
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded-tile border-2 border-[#111] text-[#111]",
+        tile
+      )}
+    >
+      {type === "youtube" ? (
+        <YoutubeIcon className="h-4 w-4 text-[#111]" />
+      ) : type === "github" ? (
+        <GithubIcon className="h-4 w-4 text-[#111]" />
+      ) : type === "reddit" ? (
+        <MessageSquare className="h-4 w-4 text-[#111]" strokeWidth={2.75} />
+      ) : type === "article" ? (
+        <BookOpen className="h-4 w-4 text-[#111]" strokeWidth={2.75} />
+      ) : (
+        <Globe className="h-4 w-4 text-[#111]" strokeWidth={2.75} />
+      )}
+    </span>
+  );
+}
+
+function FilterChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-badge border-2 px-2.5 py-1.5 text-[11px] font-extrabold transition-colors",
+        active
+          ? "border-border bg-accent text-[#111] shadow-brutal-xs"
+          : "border-transparent text-muted hover:border-border hover:bg-bg hover:text-ink"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function MiniTile({ className, children }: { className: string; children: React.ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border border-[#111] text-[#111]",
+        className
+      )}
+    >
+      {children}
+    </span>
+  );
 }
 
 function SearchCommandModalContent({ onClose }: SearchCommandModalProps) {
@@ -101,230 +176,215 @@ function SearchCommandModalContent({ onClose }: SearchCommandModalProps) {
     }
   };
 
-  const getTypeIcon = (type: string) => {
-    switch (type) {
-      case "youtube":
-        return <YoutubeIcon className="w-4 h-4 text-red-500" />;
-      case "github":
-        return <GithubIcon className="w-4 h-4 text-zinc-300" />;
-      case "reddit":
-        return <MessageSquare className="w-4 h-4 text-orange-400" />;
-      case "article":
-        return <BookOpen className="w-4 h-4 text-blue-400" />;
-      default:
-        return <Globe className="w-4 h-4 text-zinc-400" />;
-    }
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 md:pt-24 p-4">
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 md:pt-24">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
+        className="fixed inset-0 bg-[var(--scrim)] backdrop-blur-sm"
         onClick={onClose}
       />
 
       {/* Palette Container */}
       <div
-        className="relative w-full max-w-2xl rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl z-10 overflow-hidden flex flex-col max-h-[80vh] animate-in zoom-in-95 fade-in duration-150"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search your library"
+        className="animate-dialog relative z-10 flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-card border-2 border-border bg-surface shadow-brutal-lg"
         onKeyDown={handleKeyDown}
       >
         {/* Search Input Bar */}
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-zinc-800/80 bg-zinc-900/40">
-          <Search className="w-4 h-4 text-zinc-400 shrink-0" />
+        <div className="flex items-center gap-3 border-b-2 border-border bg-bg px-4 py-3.5">
+          <Search className="h-4 w-4 shrink-0 text-muted" strokeWidth={2.5} />
           <input
             ref={inputRef}
             type="text"
             placeholder="Search titles, notes, tags, domains, collections..."
+            aria-label="Search your library"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full bg-transparent text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
+            className="w-full bg-transparent text-sm font-medium text-ink placeholder:text-muted focus-visible:outline-none"
           />
-          {loading && <Loader2 className="w-4 h-4 text-zinc-500 animate-spin shrink-0" />}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted" />}
+          <div className="flex shrink-0 items-center gap-1.5">
             <kbd>esc</kbd>
           </div>
         </div>
 
         {/* Filter Chips Bar */}
-        <div className="flex items-center gap-1.5 px-4 py-2 border-b border-zinc-800/50 bg-zinc-950/60 overflow-x-auto text-xs no-scrollbar">
-          <span className="text-zinc-500 font-medium mr-1 flex items-center gap-1">
-            <Filter className="w-3 h-3" /> Filter:
+        <div className="flex items-center gap-1.5 overflow-x-auto border-b-2 border-border bg-surface-2 px-4 py-2.5 text-xs">
+          <span className="mr-1 flex shrink-0 items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-muted">
+            <Filter className="h-3 w-3" /> Filter:
           </span>
 
-          <button
-            type="button"
-            onClick={() => setTypeFilter(null)}
-            className={cn(
-              "px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer",
-              typeFilter === null
-                ? "bg-zinc-800 text-white"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
-            )}
-          >
+          <FilterChip active={typeFilter === null} onClick={() => setTypeFilter(null)}>
             All
-          </button>
+          </FilterChip>
 
-          <button
-            type="button"
+          <FilterChip
+            active={typeFilter === "article"}
             onClick={() => setTypeFilter(typeFilter === "article" ? null : "article")}
-            className={cn(
-              "px-2.5 py-1 rounded-lg font-medium transition-colors flex items-center gap-1 cursor-pointer",
-              typeFilter === "article"
-                ? "bg-blue-500/20 text-blue-300 border border-blue-500/30"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
-            )}
           >
-            <BookOpen className="w-3 h-3 text-blue-400" />
+            <MiniTile className="bg-blue">
+              <BookOpen className="h-2.5 w-2.5 text-[#111]" strokeWidth={3} />
+            </MiniTile>
             <span>Articles</span>
-          </button>
+          </FilterChip>
 
-          <button
-            type="button"
+          <FilterChip
+            active={typeFilter === "youtube"}
             onClick={() => setTypeFilter(typeFilter === "youtube" ? null : "youtube")}
-            className={cn(
-              "px-2.5 py-1 rounded-lg font-medium transition-colors flex items-center gap-1 cursor-pointer",
-              typeFilter === "youtube"
-                ? "bg-red-500/20 text-red-300 border border-red-500/30"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
-            )}
           >
-            <YoutubeIcon className="w-3.5 h-3.5 text-red-500" />
+            <MiniTile className="bg-red">
+              <YoutubeIcon className="h-2.5 w-2.5 text-[#111]" />
+            </MiniTile>
             <span>YouTube</span>
-          </button>
+          </FilterChip>
 
-          <button
-            type="button"
+          <FilterChip
+            active={typeFilter === "github"}
             onClick={() => setTypeFilter(typeFilter === "github" ? null : "github")}
-            className={cn(
-              "px-2.5 py-1 rounded-lg font-medium transition-colors flex items-center gap-1 cursor-pointer",
-              typeFilter === "github"
-                ? "bg-zinc-700 text-white border border-zinc-600"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
-            )}
           >
-            <GithubIcon className="w-3.5 h-3.5" />
+            <MiniTile className="bg-gray">
+              <GithubIcon className="h-2.5 w-2.5 text-[#111]" />
+            </MiniTile>
             <span>GitHub</span>
-          </button>
+          </FilterChip>
 
-          <button
-            type="button"
+          <FilterChip
+            active={typeFilter === "reddit"}
             onClick={() => setTypeFilter(typeFilter === "reddit" ? null : "reddit")}
-            className={cn(
-              "px-2.5 py-1 rounded-lg font-medium transition-colors flex items-center gap-1 cursor-pointer",
-              typeFilter === "reddit"
-                ? "bg-orange-500/20 text-orange-300 border border-orange-500/30"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
-            )}
           >
-            <MessageSquare className="w-3 h-3 text-orange-400" />
+            <MiniTile className="bg-orange">
+              <MessageSquare className="h-2.5 w-2.5 text-[#111]" strokeWidth={3} />
+            </MiniTile>
             <span>Reddit</span>
-          </button>
+          </FilterChip>
 
-          <div className="h-3 w-px bg-zinc-800 mx-1" />
+          <div className="mx-1 h-4 w-[2px] shrink-0 bg-border/25" />
 
-          <button
-            type="button"
+          <FilterChip
+            active={statusFilter === "IN_PROGRESS"}
             onClick={() => setStatusFilter(statusFilter === "IN_PROGRESS" ? null : "IN_PROGRESS")}
-            className={cn(
-              "px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer",
-              statusFilter === "IN_PROGRESS"
-                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
-            )}
           >
-            In Progress
-          </button>
+            <MiniTile className="bg-success">
+              <Play className="h-2.5 w-2.5 text-[#111]" strokeWidth={3} />
+            </MiniTile>
+            <span>In Progress</span>
+          </FilterChip>
         </div>
 
         {/* Results List */}
-        <div className="flex-1 overflow-y-auto p-2 divide-y divide-zinc-900/60 max-h-[50vh]">
+        <div className="max-h-[50vh] flex-1 overflow-y-auto p-2">
           {results.length === 0 && !loading ? (
-            <div className="p-8 text-center text-sm text-zinc-500">
+            <div className="p-8 text-center text-sm font-semibold text-muted">
               No results found for &ldquo;{query}&rdquo;
             </div>
           ) : (
-            results.map((item, idx) => {
-              const isSelected = idx === selectedIndex;
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => {
-                    router.push(`/item/${item.id}`);
-                    onClose();
-                  }}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  className={cn(
-                    "flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all",
-                    isSelected
-                      ? "bg-zinc-850 text-white"
-                      : "text-zinc-300 hover:bg-zinc-900/60"
-                  )}
-                >
-                  <div className="w-8 h-8 rounded-lg bg-zinc-800 flex items-center justify-center shrink-0 border border-zinc-700/40">
-                    {getTypeIcon(item.type)}
-                  </div>
+            <div className="space-y-1">
+              {results.map((item, idx) => {
+                const isSelected = idx === selectedIndex;
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => {
+                      router.push(`/item/${item.id}`);
+                      onClose();
+                    }}
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-3 rounded-control border-2 px-3 py-2.5 transition-colors",
+                      isSelected
+                        ? "border-border bg-accent text-[#111] shadow-brutal-xs"
+                        : "border-transparent text-ink hover:border-border hover:bg-bg"
+                    )}
+                  >
+                    <TypeTile type={item.type} />
 
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <span className="text-xs text-zinc-400">{item.domain}</span>
-                      {item.isFavorite && <Star className="w-3 h-3 text-amber-400 fill-amber-400" />}
-                      <span className="text-[10px] text-zinc-500 px-1.5 py-0.2 rounded bg-zinc-800/80 uppercase">
-                        {item.status.replace(/_/g, " ")}
-                      </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-0.5 flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "truncate text-[11px] font-bold",
+                            isSelected ? "text-[#111]/75" : "text-muted"
+                          )}
+                        >
+                          {item.domain}
+                        </span>
+                        {item.isFavorite && (
+                          <Star
+                            className="h-3 w-3 shrink-0 fill-accent text-[#111]"
+                            strokeWidth={2.5}
+                          />
+                        )}
+                        <span className="shrink-0 rounded-badge border border-border bg-surface px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none text-ink">
+                          {item.status.replace(/_/g, " ")}
+                        </span>
+                      </div>
+
+                      <h4
+                        className={cn(
+                          "truncate text-xs font-extrabold md:text-sm",
+                          isSelected ? "text-[#111]" : "text-ink"
+                        )}
+                      >
+                        {item.title}
+                      </h4>
+
+                      {item.matchSnippet && (
+                        <p
+                          className={cn(
+                            "mt-0.5 line-clamp-1 font-mono text-[11px] font-medium",
+                            isSelected ? "text-[#111]/80" : "text-muted"
+                          )}
+                        >
+                          {item.matchSnippet}
+                        </p>
+                      )}
+
+                      {item.tags.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                          {item.tags.map((tag) => (
+                            <span
+                              key={tag.id}
+                              className="rounded-badge border border-border bg-surface px-1.5 py-0.5 text-[10px] font-bold leading-none text-ink"
+                            >
+                              #{tag.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
-                    <h4 className="text-xs md:text-sm font-medium text-zinc-100 truncate">
-                      {item.title}
-                    </h4>
-
-                    {item.matchSnippet && (
-                      <p className="text-[11px] text-indigo-400/90 font-mono line-clamp-1 mt-0.5">
-                        {item.matchSnippet}
-                      </p>
-                    )}
-
-                    {item.tags.length > 0 && (
-                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                        {item.tags.map((tag) => (
-                          <span
-                            key={tag.id}
-                            className="text-[10px] text-zinc-400 font-mono px-1 rounded bg-zinc-800/50"
-                          >
-                            #{tag.name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                    <div className="flex shrink-0 items-center gap-2">
+                      {isSelected && (
+                        <span className="hidden text-[10px] font-extrabold text-[#111] sm:inline">
+                          Press Enter ↵
+                        </span>
+                      )}
+                    </div>
                   </div>
-
-                  <div className="shrink-0 flex items-center gap-2">
-                    {isSelected && (
-                      <span className="text-[10px] text-zinc-500 hidden sm:inline font-mono">
-                        Press Enter ↵
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2.5 border-t border-zinc-800/60 bg-zinc-900/30 flex items-center justify-between text-[11px] text-zinc-500">
+        <div className="flex items-center justify-between gap-3 border-t-2 border-border bg-bg px-4 py-2.5 text-[11px] font-semibold text-muted">
           <div className="flex items-center gap-3">
             <span>
               <kbd>↑</kbd> <kbd>↓</kbd> Navigate
             </span>
-            <span>
+            <span className="hidden sm:inline">
               <kbd>↵</kbd> Select
             </span>
-            <span>
+            <span className="hidden sm:inline">
               <kbd>esc</kbd> Dismiss
             </span>
           </div>
-          <span>{results.length} results</span>
+          <span>
+            {results.length} {results.length === 1 ? "result" : "results"}
+          </span>
         </div>
       </div>
     </div>

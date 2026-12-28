@@ -30,22 +30,25 @@ export function ProgressBar({
   };
 
   return (
-    <div className={cn("flex items-center gap-2 w-full", className)} onClick={(e) => e.stopPropagation()}>
-      <div className="relative flex-1 flex items-center">
+    <div
+      className={cn("flex w-full items-center gap-2", className)}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="relative flex flex-1 items-center">
         <div
           className={cn(
-            "w-full bg-zinc-800/80 rounded-full overflow-hidden relative",
-            size === "sm" ? "h-1.5" : "h-2"
+            "relative w-full overflow-hidden rounded-full border-2 border-border bg-surface-2",
+            size === "sm" ? "h-3" : "h-4"
           )}
         >
           <div
             className={cn(
-              "h-full rounded-full transition-all duration-300",
+              "h-full rounded-full transition-[width] duration-300",
               clampedProgress >= 100
-                ? "bg-purple-500"
+                ? "bg-success"
                 : clampedProgress > 0
-                ? "bg-indigo-500"
-                : "bg-zinc-700"
+                  ? "bg-accent"
+                  : "bg-transparent"
             )}
             style={{ width: `${clampedProgress}%` }}
           />
@@ -59,14 +62,15 @@ export function ProgressBar({
             step={5}
             value={clampedProgress}
             onChange={handleSliderChange}
-            className="absolute inset-0 w-full opacity-0 cursor-pointer h-full z-10"
+            aria-label={`Progress: ${clampedProgress}%`}
+            className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
             title={`Progress: ${clampedProgress}% (click or drag to change)`}
           />
         )}
       </div>
 
       {showText && (
-        <span className="text-[11px] font-mono font-medium text-zinc-400 tabular-nums shrink-0">
+        <span className="shrink-0 text-[11px] font-extrabold tabular-nums text-ink">
           {clampedProgress}%
         </span>
       )}

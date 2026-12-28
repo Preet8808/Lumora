@@ -2,34 +2,36 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Search,
   Plus,
-  Menu,
   LogOut,
-  User,
   KeyRound,
+  ChevronDown,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { initialsFor } from "./nav-items";
 
 interface AppHeaderProps {
   userName?: string | null;
+  userEmail: string;
   onOpenSearch: () => void;
   onOpenQuickSave: () => void;
-  onToggleMobileMenu?: () => void;
+  onLogout: () => void;
+  onLogoutAll: () => void;
 }
 
+/** Desktop top bar (≥768px). Mobile gets `MobileTopBar` instead. */
 export function AppHeader({
   userName,
+  userEmail,
   onOpenSearch,
   onOpenQuickSave,
-  onToggleMobileMenu,
+  onLogout,
+  onLogoutAll,
 }: AppHeaderProps) {
-  const router = useRouter();
   const [showUserMenu, setShowUserMenu] = useState(false);
 
-  // Time-aware greeting
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return "Good morning";
@@ -37,115 +39,106 @@ export function AppHeader({
     return "Good evening";
   };
 
-  const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
-  };
-
-  const handleLogoutAll = async () => {
-    await fetch("/api/auth/logout-all", { method: "POST" });
-    router.push("/login");
-    router.refresh();
-  };
-
   return (
-    <header className="h-16 border-b border-zinc-800/80 px-4 md:px-8 flex items-center justify-between sticky top-0 bg-zinc-950/70 backdrop-blur-md z-30">
-      {/* Left side: Mobile menu & Greeting */}
-      <div className="flex items-center gap-3">
-        {onToggleMobileMenu && (
-          <button
-            type="button"
-            onClick={onToggleMobileMenu}
-            className="md:hidden p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-        )}
-
-        <div>
-          <h2 className="text-sm md:text-base font-semibold text-zinc-100 flex items-center gap-1.5">
-            <span>{getGreeting()}, {userName?.split(" ")[0] || "Friend"}</span>
-            <span className="inline-block animate-wave">👋</span>
-          </h2>
-          <p className="text-[11px] text-zinc-500 hidden sm:block">
-            Your personal second-brain inbox for the internet
-          </p>
-        </div>
+    <header className="sticky top-0 z-30 hidden h-16 shrink-0 items-center justify-between gap-3 border-b-2 border-border bg-bg/95 px-4 backdrop-blur md:flex lg:px-8">
+      {/* Greeting */}
+      <div className="min-w-0">
+        <h2 className="truncate text-sm font-extrabold tracking-tight text-ink lg:text-base">
+          {getGreeting()}, {userName?.split(" ")[0] || "Friend"}
+        </h2>
+        <p className="hidden truncate text-[11px] font-medium text-muted lg:block">
+          Your personal second-brain inbox for the internet
+        </p>
       </div>
 
-      {/* Right side: Search trigger, Quick save & Profile */}
-      <div className="flex items-center gap-2.5">
-        {/* Search Bar Button */}
+      {/* Search, quick save, theme, account */}
+      <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={onOpenSearch}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-850 border border-zinc-800 text-xs text-zinc-400 hover:text-zinc-200 transition-all cursor-pointer shadow-sm group"
+          title="Search library (⌘K)"
+          className="flex h-10 cursor-pointer items-center gap-2 rounded-control border-2 border-border bg-surface px-2.5 text-xs font-bold text-muted shadow-brutal-xs transition-[background-color,transform,box-shadow] hover:bg-surface-2 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
         >
-          <Search className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-300 transition-colors" />
-          <span className="hidden sm:inline">Search library...</span>
-          <div className="flex items-center gap-1 ml-1 text-zinc-500">
-            <kbd className="text-[10px] py-0 px-1">⌘K</kbd>
-          </div>
+          <Search className="h-4 w-4 text-ink" strokeWidth={2.75} />
+          <span className="hidden lg:inline">Search library...</span>
+          <kbd className="ml-1">⌘K</kbd>
         </button>
 
-        {/* Quick Save button */}
         <button
           type="button"
           onClick={onOpenQuickSave}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 transition-all active:scale-95 cursor-pointer"
+          title="Save something (N)"
+          className="btn-primary h-10 !gap-1.5 px-2.5 text-xs lg:px-3.5"
         >
-          <Plus className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Save something</span>
+          <Plus className="h-4 w-4" strokeWidth={3} />
+          <span className="hidden lg:inline">Save</span>
         </button>
 
         <ThemeToggle />
 
-        {/* User Profile dropdown */}
+        {/* Account dropdown */}
         <div className="relative">
           <button
             type="button"
             onClick={() => setShowUserMenu(!showUserMenu)}
-            className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700/60 flex items-center justify-center text-xs font-medium text-zinc-300 hover:border-zinc-500 transition-colors cursor-pointer"
+            aria-haspopup="menu"
+            aria-expanded={showUserMenu}
+            aria-label="Account menu"
+            className="flex h-10 cursor-pointer items-center gap-1 rounded-control border-2 border-border bg-accent px-1.5 text-xs font-black text-[#111] shadow-brutal-xs transition-[transform,box-shadow] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
           >
-            {userName ? userName.charAt(0).toUpperCase() : <User className="w-4 h-4 text-zinc-400" />}
+            <span className="flex h-6 w-6 items-center justify-center">
+              {userName ? initialsFor(userName, userEmail).slice(0, 1) : "?"}
+            </span>
+            <ChevronDown className="h-3.5 w-3.5" strokeWidth={3} />
           </button>
 
           {showUserMenu && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
-              <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-zinc-800 bg-zinc-950/95 backdrop-blur-xl shadow-2xl p-1.5 z-50 divide-y divide-zinc-800/60">
-                <div className="px-3 py-2">
-                  <p className="text-xs font-semibold text-zinc-200 truncate">{userName || "User"}</p>
-                  <p className="text-[10px] text-zinc-500">Active Workspace</p>
+              <div
+                role="menu"
+                className="absolute right-0 z-50 mt-2 w-56 rounded-control border-2 border-border bg-surface p-1.5 shadow-brutal"
+              >
+                <div className="rounded-[8px] bg-bg px-2.5 py-2">
+                  <p className="truncate text-xs font-extrabold text-ink">{userName || "User"}</p>
+                  <p className="truncate text-[10px] font-medium text-muted">{userEmail}</p>
                 </div>
 
-                <div className="py-1">
+                <div className="mt-1 space-y-0.5">
                   <Link
                     href="/settings/api-keys"
+                    role="menuitem"
                     onClick={() => setShowUserMenu(false)}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900 rounded-lg transition-colors cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
                   >
-                    <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
+                    <KeyRound className="h-3.5 w-3.5" strokeWidth={2.5} />
                     <span>API keys &amp; extension</span>
                   </Link>
                 </div>
 
-                <div className="pt-1 space-y-0.5">
+                <div className="mt-1 space-y-0.5 border-t-2 border-border/15 pt-1">
                   <button
                     type="button"
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900 rounded-lg transition-colors cursor-pointer"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      onLogout();
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
+                    <LogOut className="h-3.5 w-3.5" strokeWidth={2.5} />
                     <span>Sign out</span>
                   </button>
                   <button
                     type="button"
-                    onClick={handleLogoutAll}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      onLogoutAll();
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-2 text-xs font-bold text-danger transition-colors hover:bg-red/10"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
+                    <LogOut className="h-3.5 w-3.5" strokeWidth={2.5} />
                     <span>Sign out of all devices</span>
                   </button>
                 </div>

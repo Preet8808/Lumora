@@ -3,158 +3,107 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Inbox,
-  Play,
-  Star,
-  Folder,
-  Tag as TagIcon,
-  Archive,
-  Compass,
-  Plus,
-  HelpCircle,
-} from "lucide-react";
+import { LogOut, Plus, HelpCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { NAV_ITEMS, isNavActive, initialsFor, type ShellStats } from "./nav-items";
 
 interface AppSidebarProps {
-  stats?: {
-    inbox: number;
-    continue: number;
-    favorites: number;
-    collections: number;
-    tags: number;
-    archive: number;
+  user: {
+    name: string | null;
+    email: string;
   };
+  stats?: ShellStats;
   onOpenQuickSave: () => void;
   onOpenShortcuts: () => void;
+  onLogout: () => void;
 }
 
+/**
+ * Desktop sidebar: full 256px rail at ≥1024px, icon-only 80px rail at 768–1023px.
+ */
 export function AppSidebar({
+  user,
   stats,
   onOpenQuickSave,
   onOpenShortcuts,
+  onLogout,
 }: AppSidebarProps) {
   const pathname = usePathname();
 
-  const navItems = [
-    {
-      label: "Dashboard",
-      href: "/dashboard",
-      icon: Compass,
-      count: undefined,
-    },
-    {
-      label: "Inbox",
-      href: "/inbox",
-      icon: Inbox,
-      count: stats?.inbox,
-      color: "text-blue-400",
-    },
-    {
-      label: "Continue",
-      href: "/continue",
-      icon: Play,
-      count: stats?.continue,
-      color: "text-emerald-400",
-    },
-    {
-      label: "Favorites",
-      href: "/favorites",
-      icon: Star,
-      count: stats?.favorites,
-      color: "text-amber-400",
-    },
-    {
-      label: "Collections",
-      href: "/collections",
-      icon: Folder,
-      count: stats?.collections,
-      color: "text-indigo-400",
-    },
-    {
-      label: "Tags",
-      href: "/tags",
-      icon: TagIcon,
-      count: stats?.tags,
-      color: "text-purple-400",
-    },
-    {
-      label: "Archive",
-      href: "/archive",
-      icon: Archive,
-      count: stats?.archive,
-      color: "text-zinc-500",
-    },
-  ];
-
   return (
-    <aside className="w-64 border-r border-zinc-800/80 bg-zinc-950/60 flex flex-col justify-between h-screen shrink-0 sticky top-0 backdrop-blur-md select-none hidden md:flex">
-      {/* Brand Header */}
-      <div>
-        <div className="h-16 px-5 flex items-center justify-between border-b border-zinc-800/60">
-          <Link href="/dashboard" className="flex items-center gap-2.5 group">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-indigo-600 to-indigo-400 flex items-center justify-center text-white font-bold text-sm shadow-md shadow-indigo-600/30 group-hover:scale-105 transition-transform">
+    <aside className="sticky top-0 hidden h-screen w-20 shrink-0 select-none flex-col border-r-2 border-border bg-surface md:flex lg:w-64">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {/* Brand */}
+        <div className="flex h-16 shrink-0 items-center justify-center border-b-2 border-border px-3 lg:justify-start lg:px-5">
+          <Link href="/dashboard" className="group flex items-center gap-2.5" title="Lumora">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-tile border-2 border-border bg-accent text-base font-black text-[#111] shadow-brutal-xs transition-transform duration-150 group-hover:-translate-y-0.5">
               L
-            </div>
-            <div>
-              <span className="font-semibold text-sm tracking-tight text-zinc-100">Lumora</span>
-              <span className="text-[10px] text-zinc-500 block leading-tight">Save it for Later</span>
-            </div>
+            </span>
+            <span className="hidden lg:block">
+              <span className="block text-sm font-extrabold leading-tight tracking-tight text-ink">
+                Lumora
+              </span>
+              <span className="block text-[10px] font-semibold leading-tight text-muted">
+                Save it for later
+              </span>
+            </span>
           </Link>
         </div>
 
-        {/* Primary Action Button */}
-        <div className="p-3">
+        {/* Primary action */}
+        <div className="px-3 pt-3">
           <button
             type="button"
             onClick={onOpenQuickSave}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/20 transition-all active:scale-98 cursor-pointer"
+            title="Save something (N)"
+            className="btn-primary h-11 w-full !gap-2 !px-0 text-xs lg:!px-3"
           >
-            <Plus className="w-4 h-4" />
-            <span>Save something</span>
-            <kbd className="ml-auto bg-indigo-700/50 text-indigo-200 border-indigo-400/30 text-[10px] py-0 px-1.5">
-              N
-            </kbd>
+            <Plus className="h-4 w-4" strokeWidth={3} />
+            <span className="hidden lg:inline">Save something</span>
+            <kbd className="ml-auto hidden !border-[#111] !shadow-none lg:inline-flex">N</kbd>
           </button>
         </div>
 
-        {/* Navigation Links */}
-        <nav className="px-3 space-y-1 mt-1">
-          {navItems.map((item) => {
-            const isActive = pathname === item.href;
+        {/* Navigation */}
+        <nav className="mt-3 flex flex-col gap-1 px-2.5 lg:px-3" aria-label="Primary">
+          {NAV_ITEMS.map((item) => {
+            const isActive = isNavActive(pathname, item.href);
             const Icon = item.icon;
+            const count = item.countKey && stats ? stats[item.countKey] : undefined;
 
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                title={item.label}
+                aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all group",
+                  "group flex h-10 items-center justify-center gap-2.5 rounded-control border-2 px-0 text-[13px] font-bold transition-[background-color,border-color,box-shadow,color] duration-150 lg:justify-start lg:px-2.5",
                   isActive
-                    ? "bg-zinc-800/90 text-white shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/80"
+                    ? "border-border bg-accent text-[#111] shadow-brutal-xs"
+                    : "border-transparent text-ink hover:border-border hover:bg-bg"
                 )}
               >
-                <div className="flex items-center gap-2.5">
-                  <Icon
-                    className={cn(
-                      "w-4 h-4 transition-colors",
-                      isActive ? "text-indigo-400" : item.color || "text-zinc-400 group-hover:text-zinc-200"
-                    )}
-                  />
-                  <span>{item.label}</span>
-                </div>
-
-                {item.count !== undefined && item.count > 0 && (
+                <span
+                  className={cn(
+                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] border-2 border-[#111]",
+                    item.tile
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5 text-[#111]" strokeWidth={2.75} />
+                </span>
+                <span className={cn("hidden flex-1 truncate lg:inline", isActive && "font-extrabold")}>
+                  {item.label}
+                </span>
+                {count !== undefined && count > 0 && (
                   <span
                     className={cn(
-                      "text-[10px] font-mono px-2 py-0.5 rounded-full",
-                      isActive
-                        ? "bg-zinc-700 text-zinc-200"
-                        : "bg-zinc-900 text-zinc-500 group-hover:text-zinc-400"
+                      "hidden min-w-[22px] items-center justify-center rounded-full border border-border px-1.5 py-0.5 text-[10px] font-extrabold leading-none tabular-nums lg:inline-flex",
+                      isActive ? "bg-surface text-ink" : "bg-bg text-muted"
                     )}
                   >
-                    {item.count}
+                    {count}
                   </span>
                 )}
               </Link>
@@ -163,19 +112,48 @@ export function AppSidebar({
         </nav>
       </div>
 
-      {/* Footer Info & Shortcuts */}
-      <div className="p-3 border-t border-zinc-800/60">
-        <button
-          type="button"
-          onClick={onOpenShortcuts}
-          className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs text-zinc-500 hover:text-zinc-300 hover:bg-zinc-900 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2">
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>Shortcuts</span>
+      {/* Footer: user chip, theme, shortcuts, sign out */}
+      <div className="shrink-0 border-t-2 border-border p-2.5 lg:p-3">
+        <div className="flex items-center justify-center gap-2 lg:mb-3 lg:justify-start lg:rounded-control lg:border-2 lg:border-border lg:bg-bg lg:px-2.5 lg:py-2">
+          <span
+            title={`${user.name || "Account"} · ${user.email}`}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border-2 border-border bg-pink text-xs font-black text-[#111]"
+          >
+            {initialsFor(user.name, user.email)}
+          </span>
+          <span className="hidden min-w-0 lg:block">
+            <span className="block truncate text-xs font-extrabold leading-tight text-ink">
+              {user.name || "Saved writer"}
+            </span>
+            <span className="block truncate text-[10px] font-medium leading-tight text-muted">
+              {user.email}
+            </span>
+          </span>
+        </div>
+
+        <div className="mt-2 flex flex-col items-center gap-1.5 lg:mt-0 lg:flex-row lg:items-center lg:justify-between lg:gap-2">
+          <div className="flex flex-col items-center gap-1.5 lg:flex-row lg:gap-2">
+            <ThemeToggle className="h-9 w-9" />
+            <button
+              type="button"
+              onClick={onOpenShortcuts}
+              title="Keyboard shortcuts (?)"
+              aria-label="Keyboard shortcuts"
+              className="icon-btn h-9 w-9"
+            >
+              <HelpCircle className="h-[18px] w-[18px]" strokeWidth={2.5} />
+            </button>
           </div>
-          <kbd>?</kbd>
-        </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            title="Sign out"
+            aria-label="Sign out"
+            className="icon-btn h-9 w-9"
+          >
+            <LogOut className="h-[18px] w-[18px]" strokeWidth={2.5} />
+          </button>
+        </div>
       </div>
     </aside>
   );
