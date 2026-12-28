@@ -8,7 +8,7 @@
 - **Clone path:** `C:\Users\ADMIN\AppData\Local\Temp\opencode\Lumora` (baseline commit `702428a`)
 - **Stack:** Next.js 16 / React 19 / TypeScript / Tailwind v4 / Drizzle + Neon Postgres (PGlite locally)
 - **Baseline verified:** `tsc` pass, `next build` pass, `npm run lint` fails (62 errors, 38 warnings)
-- **Current branch:** `fix/pr3-performance` — PR3 stacked on PR2 (`fix/pr1-security` @ `f19b649`, merge of PR #2; PR1 merged to `main` as `e56d157`). Repo-local git identity `Preet8808`; PR3 not pushed yet.
+- **Current branch:** `main` — PR1, PR2 and PR3 are all on `main` (PR2/PR3 merged into `fix/pr1-security`, then that branch merged into `main` as `8e56579`). From PR4 onward, commits go directly to `main` without pull requests. Repo-local git identity `Preet8808`.
 - **Last updated:** 2026-12-28
 
 ---
@@ -291,3 +291,4 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
   - `npm run db:seed` after wiping `.data/pglite`: migrations (incl. 0001) + batched seed pass.
   - `npm run lint`: 3 errors / 21 warnings (errors are the same pre-existing `SearchCommandModal.tsx` + `ThemeToggle.tsx` React-compiler issues; PR4 scope).
 - **Caveats / follow-ups:** no real Neon/Postgres locally — `0001_perf_indexes.sql` must run via `npm run db:migrate` before/with deploy (PR7); search uses owner-scoped parameterized `ILIKE` (no `tsvector`/`pg_trgm` index because PGlite has no `pg_trgm`; fine at personal-library scale, FTS can be revisited if search volume grows); `RemoteImage` host allowlist is manual (`src/lib/images.ts`) so new thumbnail hosts fall back to plain `<img>` until added; next/image optimization of external hosts requires outbound network at runtime; in-memory rate limiter unchanged (decision 4); no real-browser visual check of `next/image` thumbnails (dev SSR + build verified only).
+- **Merge note (2026-12-28):** PR #2 and PR #3 had been based on `fix/pr1-security` (which itself was branched from PR1's branch and merged to `main` at `e56d157`), so merging PR2/PR3 into `fix/pr1-security` left `main` without PR2/PR3. Resolved by merging `fix/pr1-security` (`7eb9d26`) into `main` as `8e56579` (tree identical to `7eb9d26`) and pushing `main`. Going forward: direct commits on `main`, no PRs.
