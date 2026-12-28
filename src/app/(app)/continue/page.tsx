@@ -7,17 +7,15 @@ import { Play } from "lucide-react";
 export default async function ContinuePage() {
   const session = await requireAuth();
 
-  const [allItems, tags] = await Promise.all([
-    getItems({ userId: session.id, sortBy: "savedAt", sortOrder: "desc" }),
+  const [itemsPage, tags] = await Promise.all([
+    getItems({
+      userId: session.id,
+      inProgress: true,
+      sortBy: "savedAt",
+      sortOrder: "desc",
+    }),
     getUserTags(session.id),
   ]);
-
-  const continueItems = allItems.filter(
-    (i) =>
-      (i.status === "IN_PROGRESS" || (i.progress > 0 && i.progress < 100)) &&
-      i.status !== "ARCHIVED" &&
-      i.status !== "FINISHED"
-  );
 
   return (
     <div className="space-y-6">
@@ -32,7 +30,11 @@ export default async function ContinuePage() {
       </div>
 
       <InboxClient
-        initialItems={continueItems}
+        initialItems={itemsPage.items}
+        initialTotal={itemsPage.total}
+        initialLimit={itemsPage.limit}
+        initialOffset={itemsPage.offset}
+        query={{ inProgress: true }}
         availableTags={tags}
         emptyTitle="No items in progress"
         emptyDescription="When you start reading or watching content, items with progress will appear here for instant resumption."

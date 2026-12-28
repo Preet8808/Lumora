@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 
 /**
  * PR1/PR2 security & data-integrity API checks. Run against a locally seeded server:
@@ -309,15 +310,32 @@ async function testExtensionAuthAndKeys(cookie) {
   ok("Revoking unknown key returns 404");
 }
 
+function demoLoginFlagEnabled() {
+  if (process.env.ENABLE_DEMO_LOGIN !== undefined) {
+    return process.env.ENABLE_DEMO_LOGIN === "true";
+  }
+  try {
+    const envLocal = fs.readFileSync(new URL("../.env.local", import.meta.url), "utf8");
+    const match = envLocal.match(/^\s*ENABLE_DEMO_LOGIN\s*=\s*["']?([^"'\r\n]*)["']?\s*$/m);
+    return match ? match[1].trim() === "true" : false;
+  } catch {
+    return false;
+  }
+}
+
 async function testDemoFlag() {
   console.log("\n8. Demo buttons dev-flag");
   const res = await fetch(`${BASE_URL}/login`);
   const html = await res.text();
+  const rendered = html.includes("Instant Demo Workspaces");
   if (EXPECT_PRODUCTION) {
-    assert.ok(!html.includes("Instant Demo Workspaces"), "Demo buttons must not render in production");
+    assert.ok(!rendered, "Demo buttons must not render in production");
     ok("Demo login buttons absent in production");
+  } else if (demoLoginFlagEnabled()) {
+    assert.ok(rendered, "Demo buttons must render when ENABLE_DEMO_LOGIN=true (non-production)");
+    ok("Demo login buttons render with ENABLE_DEMO_LOGIN=true in dev");
   } else {
-    assert.ok(!html.includes("Instant Demo Workspaces"), "Demo buttons require ENABLE_DEMO_LOGIN=true");
+    assert.ok(!rendered, "Demo buttons require ENABLE_DEMO_LOGIN=true");
     ok("Demo login buttons hidden unless ENABLE_DEMO_LOGIN=true");
   }
 }
@@ -514,8 +532,145 @@ async function testDataIntegrity(cookie) {
   ok("Missing deletes and unmatched bulk actions return honest 404s");
 }
 
+async function testPaginationAndSearch(cookie) {
+  console.log("\n10. PR3 pagination, SQL-first filters & search limits");
+
+  const page1Res = await fetch(`${BASE_URL}/api/items?limit=2&offset=0`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(page1Res.status, 200);
+  const page1 = await readJson(page1Res);
+  assert.equal(page1.limit, 2);
+  assert.equal(page1.offset, 0, "offset=0 must be honored");
+  assert.equal(page1.items.length, 2);
+  assert.ok(page1.total > 2, "total count must exceed page size");
+  assert.ok(page1.stats && typeof page1.stats.total === "number", "stats must remain in response");
+  assert.equal(page1.stats.total, page1.total, "stats.total matches unfiltered total");
+
+  const page2 = await readJson(
+    await fetch(`${BASE_URL}/api/items?limit=2&offset=2`, { headers: { Cookie: cookie } })
+  );
+  assert.equal(page2.offset, 2);
+  assert.equal(page2.total, page1.total);
+  const page1Ids = new Set(page1.items.map((i) => i.id));
+  assert.ok(page2.items.every((i) => !page1Ids.has(i.id)), "pages must be disjoint");
+  ok("GET /api/items returns { items, total, limit, offset, stats } with disjoint pages");
+
+  const clampHigh = await readJson(
+    await fetch(`${BASE_URL}/api/items?limit=500`, { headers: { Cookie: cookie } })
+  );
+  assert.equal(clampHigh.limit, 100, "limit must clamp to 100");
+  assert.ok(clampHigh.items.length <= 100);
+  const clampLow = await readJson(
+    await fetch(`${BASE_URL}/api/items?limit=0`, { headers: { Cookie: cookie } })
+  );
+  assert.equal(clampLow.limit, 1, "limit must clamp to 1");
+  assert.equal(clampLow.items.length, 1);
+  const negativeOffset = await fetch(`${BASE_URL}/api/items?offset=-1`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(negativeOffset.status, 400, "negative offset must be rejected");
+
+  const hugeOffset = await readJson(
+    await fetch(`${BASE_URL}/api/items?offset=100000`, { headers: { Cookie: cookie } })
+  );
+  assert.equal(hugeOffset.items.length, 0);
+  assert.equal(hugeOffset.total, page1.total, "total is unaffected by offset");
+  ok("limit clamps to 1..100, negative offset rejected, huge offset returns empty page + total");
+
+  // Tag/collection filters must apply before LIMIT, so a limit=1 page still
+  // finds an older tagged item even though newer untagged items exist.
+  const tag = await readJson(
+    await fetch(`${BASE_URL}/api/tags`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ name: `pr3-filter-${RUN_ID}` }),
+    })
+  );
+  const col = await readJson(
+    await fetch(`${BASE_URL}/api/collections`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ name: `pr3-col-${RUN_ID}` }),
+    })
+  );
+  const collectionId = col.collection.id;
+  const createRes = await fetch(`${BASE_URL}/api/items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({
+      url: `https://example.com/?pr3=${RUN_ID}`,
+      title: "PR3 filtered item",
+      tagIds: [tag.tag.id],
+      collectionIds: [collectionId],
+    }),
+  });
+  const created = await readJson(createRes);
+  assert.equal(createRes.status, 201, `PR3 item create failed: ${JSON.stringify(created)}`);
+  // Add newer untagged items so the filtered item is no longer near the top.
+  for (let i = 0; i < 3; i += 1) {
+    const newer = await fetch(`${BASE_URL}/api/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        url: `https://example.com/?pr3-newer=${RUN_ID}-${i}`,
+        title: `PR3 newer ${i}`,
+      }),
+    });
+    assert.equal(newer.status, 201, "PR3 newer item create failed");
+  }
+
+  const byTag = await readJson(
+    await fetch(`${BASE_URL}/api/items?tagId=${tag.tag.id}&limit=1`, {
+      headers: { Cookie: cookie },
+    })
+  );
+  assert.equal(byTag.total, 1, "tag-filtered total must be 1");
+  assert.equal(byTag.items.length, 1, "tag filter must run before LIMIT");
+  assert.equal(byTag.items[0].id, created.item.id);
+
+  const byCollection = await readJson(
+    await fetch(`${BASE_URL}/api/items?collectionId=${collectionId}&limit=1`, {
+      headers: { Cookie: cookie },
+    })
+  );
+  assert.equal(byCollection.total, 1, "collection-filtered total must be 1");
+  assert.equal(byCollection.items[0].id, created.item.id);
+  ok("Tag/collection filter runs in SQL before LIMIT and returns filtered totals");
+
+  // Search: DB-level limit/clamp and case-preserving snippets.
+  const searchLimited = await readJson(
+    await fetch(`${BASE_URL}/api/search?q=redis&limit=1`, { headers: { Cookie: cookie } })
+  );
+  assert.equal(searchLimited.results.length, 1, "search limit must apply");
+  const searchClamped = await readJson(
+    await fetch(`${BASE_URL}/api/search?q=redis&limit=500`, { headers: { Cookie: cookie } })
+  );
+  assert.ok(searchClamped.results.length <= 100, "search limit clamps to 100");
+
+  const searchNote = await readJson(
+    await fetch(`${BASE_URL}/api/search?q=CACHE%20EVICTION`, { headers: { Cookie: cookie } })
+  );
+  assert.ok(searchNote.results.length > 0, "note content must be searchable");
+  const snippet = searchNote.results[0].matchSnippet || "";
+  assert.ok(snippet.includes("cache eviction"), "snippet must preserve original note casing");
+  assert.ok(!snippet.includes("CACHE EVICTION"), "snippet must not be lowercased");
+  ok("Search caps limits at 100 and keeps original casing in note snippets");
+
+  // Dashboard is assembled from a single library fetch + stats aggregate.
+  const dashboard = await readJson(
+    await fetch(`${BASE_URL}/api/dashboard`, { headers: { Cookie: cookie } })
+  );
+  assert.ok(Array.isArray(dashboard.recentItems), "dashboard must include recentItems");
+  assert.ok(Array.isArray(dashboard.continueItems));
+  assert.ok(Array.isArray(dashboard.quickWins));
+  assert.ok(Array.isArray(dashboard.recommendations));
+  assert.ok(dashboard.stats && dashboard.stats.total > 0);
+  ok("Dashboard API returns derived sections + stats");
+}
+
 async function testLogoutAll(cookie) {
-  console.log("\n10. Session revocation (logout-all / token version)");
+  console.log("\n11. Session revocation (logout-all / token version)");
   const res = await fetch(`${BASE_URL}/api/auth/logout-all`, {
     method: "POST",
     headers: { Cookie: cookie },
@@ -535,7 +690,7 @@ async function testLogoutAll(cookie) {
 }
 
 async function main() {
-  console.log(`Lumora PR1/PR2 security & data-integrity checks against ${BASE_URL}`);
+  console.log(`Lumora PR1/PR2/PR3 security, integrity & performance checks against ${BASE_URL}`);
   const probe = await fetch(`${BASE_URL}/`).catch(() => null);
   if (!probe) {
     console.error(`Cannot reach ${BASE_URL}. Start the server first.`);
@@ -550,6 +705,7 @@ async function main() {
   await testExtensionAuthAndKeys(cookie);
   await testDemoFlag();
   await testDataIntegrity(cookie);
+  await testPaginationAndSearch(cookie);
   await testLogoutAll(cookie);
 
   console.log(`\n✅ All ${passed} security & data-integrity API checks passed.`);

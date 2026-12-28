@@ -15,12 +15,30 @@ import {
   Star,
   Play,
   Archive,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DEFAULT_ITEMS_LIMIT } from "@/lib/pagination";
+
+type SortBy = "savedAt" | "title" | "progress";
+type SortOrder = "asc" | "desc";
+
+interface InboxQuery {
+  status?: ItemStatus;
+  isFavorite?: boolean;
+  collectionId?: string;
+  inProgress?: boolean;
+}
 
 interface InboxClientProps {
   initialItems: ItemWithDetails[];
   availableTags: Array<{ id: string; name: string }>;
+  initialTotal?: number;
+  initialLimit?: number;
+  initialOffset?: number;
+  query?: InboxQuery;
   emptyTitle?: string;
   emptyDescription?: string;
   emptyIcon?: "inbox" | "star" | "play" | "archive";
@@ -29,6 +47,10 @@ interface InboxClientProps {
 export function InboxClient({
   initialItems,
   availableTags,
+  initialTotal,
+  initialLimit,
+  initialOffset,
+  query,
   emptyTitle,
   emptyDescription,
   emptyIcon = "inbox",
@@ -37,8 +59,75 @@ export function InboxClient({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<"savedAt" | "title" | "progress">("savedAt");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const [sortBy, setSortBy] = useState<SortBy>("savedAt");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
+  const [total, setTotal] = useState(initialTotal ?? initialItems.length);
+  const [limit] = useState(initialLimit ?? DEFAULT_ITEMS_LIMIT);
+  const [offset, setOffset] = useState(initialOffset ?? 0);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const currentPage = Math.floor(offset / limit) + 1;
+
+  const fetchPage = async (opts: {
+    offset: number;
+    type: string | null;
+    sortBy: SortBy;
+    sortOrder: SortOrder;
+  }) => {
+    setIsLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (query?.status) params.set("status", query.status);
+      if (query?.isFavorite !== undefined) params.set("favorite", String(query.isFavorite));
+      if (query?.collectionId) params.set("collectionId", query.collectionId);
+      if (query?.inProgress) params.set("inProgress", "true");
+      if (opts.type) params.set("type", opts.type);
+      params.set("sortBy", opts.sortBy);
+      params.set("sortOrder", opts.sortOrder);
+      params.set("limit", String(limit));
+      params.set("offset", String(Math.max(0, opts.offset)));
+
+      const res = await fetch(`/api/items?${params.toString()}`);
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      const data = (await res.json()) as {
+        items: ItemWithDetails[];
+        total: number;
+        limit: number;
+        offset: number;
+      };
+      setItems(data.items ?? []);
+      setTotal(typeof data.total === "number" ? data.total : 0);
+      setOffset(typeof data.offset === "number" ? data.offset : opts.offset);
+      setSelectedIds([]);
+    } catch (e) {
+      console.error("Failed to load items page:", e);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleTypeFilterChange = (value: string | null) => {
+    setTypeFilter(value);
+    void fetchPage({ offset: 0, type: value, sortBy, sortOrder });
+  };
+
+  const handleSortChange = (value: string) => {
+    const [nextSortBy, nextSortOrder] = value.split("-") as [SortBy, SortOrder];
+    setSortBy(nextSortBy);
+    setSortOrder(nextSortOrder);
+    void fetchPage({ offset: 0, type: typeFilter, sortBy: nextSortBy, sortOrder: nextSortOrder });
+  };
+
+  const handlePageChange = (page: number) => {
+    const target = Math.min(Math.max(1, page), totalPages);
+    void fetchPage({
+      offset: (target - 1) * limit,
+      type: typeFilter,
+      sortBy,
+      sortOrder,
+    });
+  };
 
   // Selection logic
   const isAllSelected = items.length > 0 && selectedIds.length === items.length;
@@ -196,25 +285,8 @@ export function InboxClient({
     }
   };
 
-  // Filter & Sort
-  const filteredItems = items
-    .filter((item) => (typeFilter ? item.type === typeFilter : true))
-    .sort((a, b) => {
-      if (sortBy === "title") {
-        return sortOrder === "asc"
-          ? a.title.localeCompare(b.title)
-          : b.title.localeCompare(a.title);
-      }
-      if (sortBy === "progress") {
-        return sortOrder === "asc" ? a.progress - b.progress : b.progress - a.progress;
-      }
-      return sortOrder === "asc"
-        ? new Date(a.savedAt).getTime() - new Date(b.savedAt).getTime()
-        : new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime();
-    });
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" aria-busy={isLoading}>
       {/* Top Header & Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800/80">
         <div>
@@ -224,8 +296,9 @@ export function InboxClient({
             </div>
             <h1 className="text-xl font-bold tracking-tight text-zinc-100">Inbox</h1>
             <span className="text-xs font-mono text-zinc-400 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800">
-              {filteredItems.length}
+              {total}
             </span>
+            {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-500" />}
           </div>
           <p className="text-xs text-zinc-400 mt-1">
             Process, tag, and read your recently captured links
@@ -253,7 +326,7 @@ export function InboxClient({
           {/* Type Filter Dropdown */}
           <select
             value={typeFilter || ""}
-            onChange={(e) => setTypeFilter(e.target.value || null)}
+            onChange={(e) => handleTypeFilterChange(e.target.value || null)}
             aria-label="Filter items by content type"
             className="px-2.5 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/80 text-xs text-zinc-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
           >
@@ -268,14 +341,7 @@ export function InboxClient({
           {/* Sort Dropdown */}
           <select
             value={`${sortBy}-${sortOrder}`}
-            onChange={(e) => {
-              const [sb, so] = e.target.value.split("-") as [
-                typeof sortBy,
-                typeof sortOrder,
-              ];
-              setSortBy(sb);
-              setSortOrder(so);
-            }}
+            onChange={(e) => handleSortChange(e.target.value)}
             aria-label="Sort items by order"
             className="px-2.5 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/80 text-xs text-zinc-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
           >
@@ -314,7 +380,7 @@ export function InboxClient({
       </div>
 
       {/* Items List / Grid */}
-      {filteredItems.length === 0 ? (
+      {items.length === 0 && !isLoading ? (
         <EmptyState
           icon={
             emptyIcon === "star"
@@ -333,7 +399,7 @@ export function InboxClient({
         />
       ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredItems.map((item) => (
+          {items.map((item) => (
             <SavedItemCard
               key={item.id}
               item={item}
@@ -347,7 +413,7 @@ export function InboxClient({
         </div>
       ) : (
         <div className="space-y-2">
-          {filteredItems.map((item) => (
+          {items.map((item) => (
             <SavedItemCard
               key={item.id}
               item={item}
@@ -359,6 +425,40 @@ export function InboxClient({
               viewMode="list"
             />
           ))}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {total > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-zinc-800/60">
+          <p className="text-xs text-zinc-500">
+            Showing {items.length > 0 ? offset + 1 : 0}–{offset + items.length} of {total}
+          </p>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handlePageChange(currentPage - 1)}
+                disabled={currentPage <= 1 || isLoading}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/60 text-xs text-zinc-300 hover:bg-zinc-850 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Previous</span>
+              </button>
+              <span className="text-xs text-zinc-400 px-1">
+                Page {Math.min(currentPage, totalPages)} of {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => handlePageChange(currentPage + 1)}
+                disabled={currentPage >= totalPages || isLoading}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/60 text-xs text-zinc-300 hover:bg-zinc-850 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
       )}
 

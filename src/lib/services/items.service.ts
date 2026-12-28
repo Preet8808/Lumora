@@ -11,7 +11,21 @@ import {
   type SavedItem,
   type NewSavedItem,
 } from "@/lib/db/schema";
-import { eq, and, desc, asc, inArray, sql } from "drizzle-orm";
+import {
+  eq,
+  and,
+  or,
+  asc,
+  desc,
+  gt,
+  lte,
+  ilike,
+  inArray,
+  notInArray,
+  exists,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { NotFoundError } from "./errors";
 import {
@@ -20,6 +34,8 @@ import {
   assertOwnedTagIds,
 } from "./ownership";
 import { normalizeTagName } from "./tags.service";
+import { clampLimit, normalizeOffset, type PaginationMeta } from "@/lib/pagination";
+import { toLikePattern } from "@/lib/search-utils";
 
 export interface ItemWithDetails extends SavedItem {
   tags: Array<{ id: string; name: string; color: string | null }>;
@@ -36,10 +52,20 @@ export interface GetItemsOptions {
   collectionId?: string;
   domain?: string;
   search?: string;
+  /** Only items the user has started consuming (IN_PROGRESS or partial progress). */
+  inProgress?: boolean;
+  /** Exclude items whose status is in this list. */
+  excludeStatuses?: ItemStatus[];
+  /** Only items with a known duration between 1 and `maxDuration` minutes. */
+  maxDuration?: number;
   limit?: number;
   offset?: number;
   sortBy?: "savedAt" | "title" | "progress";
   sortOrder?: "asc" | "desc";
+}
+
+export interface PaginatedItems extends PaginationMeta {
+  items: ItemWithDetails[];
 }
 
 export interface CreateItemInput {
@@ -276,13 +302,13 @@ export async function getItemById(
   };
 }
 
-export async function getItems(
-  options: GetItemsOptions,
-  client?: DbClient
-): Promise<ItemWithDetails[]> {
-  const db = client ?? (await getDb());
-
-  const conditions = [eq(savedItems.userId, options.userId)];
+/**
+ * Builds the SQL WHERE clause for item listing. Tag/collection filters are
+ * expressed as owner-scoped EXISTS subqueries so they run in Postgres before
+ * ORDER BY / LIMIT / OFFSET instead of after fetching rows.
+ */
+function buildItemConditions(db: DbClient, options: GetItemsOptions): SQL | undefined {
+  const conditions: SQL[] = [eq(savedItems.userId, options.userId)];
 
   if (options.status) {
     conditions.push(eq(savedItems.status, options.status));
@@ -300,35 +326,82 @@ export async function getItems(
     conditions.push(eq(savedItems.domain, options.domain));
   }
 
-  let query = db
-    .select()
-    .from(savedItems)
-    .where(and(...conditions))
-    .$dynamic();
-
-  const sortCol =
-    options.sortBy === "title"
-      ? savedItems.title
-      : options.sortBy === "progress"
-        ? savedItems.progress
-        : savedItems.savedAt;
-
-  const orderFn = options.sortOrder === "asc" ? asc : desc;
-  query = query.orderBy(orderFn(sortCol));
-
-  if (options.limit) {
-    query = query.limit(options.limit);
-  }
-  if (options.offset) {
-    query = query.offset(options.offset);
+  if (options.excludeStatuses?.length) {
+    conditions.push(notInArray(savedItems.status, options.excludeStatuses));
   }
 
-  const items = await query;
-  if (!items.length) return [];
+  if (options.inProgress) {
+    conditions.push(
+      sql`${savedItems.status} not in ('FINISHED', 'ARCHIVED') and (${savedItems.status} = 'IN_PROGRESS' or (${savedItems.progress} > 0 and ${savedItems.progress} < 100))`
+    );
+  }
 
-  const itemIds = items.map((item) => item.id);
+  if (options.maxDuration !== undefined) {
+    conditions.push(and(gt(savedItems.duration, 0), lte(savedItems.duration, options.maxDuration))!);
+  }
 
-  // Batch fetch tags and collections for these items, scoped to the owner.
+  if (options.search?.trim()) {
+    const pattern = toLikePattern(options.search.trim());
+    conditions.push(
+      or(
+        ilike(savedItems.title, pattern),
+        ilike(savedItems.description, pattern),
+        ilike(savedItems.domain, pattern)
+      )!
+    );
+  }
+
+  if (options.tagId) {
+    const tagId = options.tagId;
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(itemTags)
+          .innerJoin(tags, eq(itemTags.tagId, tags.id))
+          .where(
+            and(
+              eq(itemTags.itemId, savedItems.id),
+              eq(itemTags.tagId, tagId),
+              eq(tags.userId, options.userId)
+            )
+          )
+      )
+    );
+  }
+
+  if (options.collectionId) {
+    const collectionId = options.collectionId;
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(itemCollections)
+          .innerJoin(collections, eq(itemCollections.collectionId, collections.id))
+          .where(
+            and(
+              eq(itemCollections.itemId, savedItems.id),
+              eq(itemCollections.collectionId, collectionId),
+              eq(collections.userId, options.userId)
+            )
+          )
+      )
+    );
+  }
+
+  return and(...conditions);
+}
+
+/** Batch-loads owner-scoped tags and collections for a set of items. */
+export async function attachItemDetails(
+  db: DbClient,
+  userId: string,
+  rows: SavedItem[]
+): Promise<ItemWithDetails[]> {
+  if (!rows.length) return [];
+
+  const itemIds = rows.map((item) => item.id);
+
   const allItemTags = await db
     .select({
       itemId: itemTags.itemId,
@@ -338,7 +411,7 @@ export async function getItems(
     })
     .from(itemTags)
     .innerJoin(tags, eq(itemTags.tagId, tags.id))
-    .where(and(inArray(itemTags.itemId, itemIds), eq(tags.userId, options.userId)));
+    .where(and(inArray(itemTags.itemId, itemIds), eq(tags.userId, userId)));
 
   const allItemCollections = await db
     .select({
@@ -350,45 +423,92 @@ export async function getItems(
     })
     .from(itemCollections)
     .innerJoin(collections, eq(itemCollections.collectionId, collections.id))
-    .where(
-      and(inArray(itemCollections.itemId, itemIds), eq(collections.userId, options.userId))
-    );
+    .where(and(inArray(itemCollections.itemId, itemIds), eq(collections.userId, userId)));
 
-  let enrichedItems: ItemWithDetails[] = items.map((item) => {
-    const itemTagsList = allItemTags
-      .filter((link) => link.itemId === item.id)
-      .map((link) => ({ id: link.id, name: link.name, color: link.color }));
-
-    const itemCollectionsList = allItemCollections
-      .filter((link) => link.itemId === item.id)
-      .map((link) => ({
-        id: link.id,
-        name: link.name,
-        color: link.color,
-        icon: link.icon,
-      }));
-
-    return {
-      ...item,
-      tags: itemTagsList,
-      collections: itemCollectionsList,
-    };
-  });
-
-  // Filter in memory for tagId or collectionId if specified.
-  if (options.tagId) {
-    const tagId = options.tagId;
-    enrichedItems = enrichedItems.filter((item) => item.tags.some((t) => t.id === tagId));
+  const tagsByItem = new Map<string, ItemWithDetails["tags"]>();
+  for (const link of allItemTags) {
+    const list = tagsByItem.get(link.itemId) ?? [];
+    list.push({ id: link.id, name: link.name, color: link.color });
+    tagsByItem.set(link.itemId, list);
   }
 
-  if (options.collectionId) {
-    const collectionId = options.collectionId;
-    enrichedItems = enrichedItems.filter((item) =>
-      item.collections.some((c) => c.id === collectionId)
-    );
+  const collectionsByItem = new Map<string, ItemWithDetails["collections"]>();
+  for (const link of allItemCollections) {
+    const list = collectionsByItem.get(link.itemId) ?? [];
+    list.push({
+      id: link.id,
+      name: link.name,
+      color: link.color,
+      icon: link.icon,
+    });
+    collectionsByItem.set(link.itemId, list);
   }
 
-  return enrichedItems;
+  return rows.map((item) => ({
+    ...item,
+    tags: tagsByItem.get(item.id) ?? [],
+    collections: collectionsByItem.get(item.id) ?? [],
+  }));
+}
+
+/**
+ * Returns a single page of items plus pagination metadata.
+ * `limit` is clamped to 1–100 (default 25) and `offset` to >= 0.
+ */
+export async function getItems(
+  options: GetItemsOptions,
+  client?: DbClient
+): Promise<PaginatedItems> {
+  const db = client ?? (await getDb());
+  const limit = clampLimit(options.limit);
+  const offset = normalizeOffset(options.offset);
+  const where = buildItemConditions(db, options);
+
+  const [countRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(savedItems)
+    .where(where);
+
+  const total = Number(countRow?.count ?? 0);
+  if (total === 0) {
+    return { items: [], total, limit, offset };
+  }
+
+  const sortCol =
+    options.sortBy === "title"
+      ? savedItems.title
+      : options.sortBy === "progress"
+        ? savedItems.progress
+        : savedItems.savedAt;
+
+  const orderFn = options.sortOrder === "asc" ? asc : desc;
+
+  // Secondary sort on id keeps page boundaries deterministic when values tie.
+  const rows = await db
+    .select()
+    .from(savedItems)
+    .where(where)
+    .orderBy(orderFn(sortCol), orderFn(savedItems.id))
+    .limit(limit)
+    .offset(offset);
+
+  const items = await attachItemDetails(db, options.userId, rows);
+  return { items, total, limit, offset };
+}
+
+/** Loads every item for a user (with tags/collections) in a single pass. */
+export async function getAllItemsWithDetails(
+  userId: string,
+  client?: DbClient
+): Promise<ItemWithDetails[]> {
+  const db = client ?? (await getDb());
+  const rows = await db
+    .select()
+    .from(savedItems)
+    .where(eq(savedItems.userId, userId))
+    .orderBy(desc(savedItems.savedAt), desc(savedItems.id));
+
+  return attachItemDetails(db, userId, rows);
 }
 
 export async function updateItem(
@@ -558,89 +678,97 @@ export async function bulkAddTag(
 export async function getStats(userId: string, client?: DbClient) {
   const db = client ?? (await getDb());
 
-  const allItems = await db
+  // Single aggregate query: conditional counts + scalar tag/collection counts.
+  // No item rows are transferred to the application.
+  const [row] = await db
     .select({
-      id: savedItems.id,
-      status: savedItems.status,
-      isFavorite: savedItems.isFavorite,
-      progress: savedItems.progress,
+      total: sql<number>`count(*)::int`,
+      inbox: sql<number>`(count(*) filter (where ${savedItems.status} = 'INBOX'))::int`,
+      continue: sql<number>`(count(*) filter (where ${savedItems.status} not in ('FINISHED', 'ARCHIVED') and (${savedItems.status} = 'IN_PROGRESS' or (${savedItems.progress} > 0 and ${savedItems.progress} < 100))))::int`,
+      favorites: sql<number>`(count(*) filter (where ${savedItems.isFavorite}))::int`,
+      archive: sql<number>`(count(*) filter (where ${savedItems.status} = 'ARCHIVED'))::int`,
+      tags: sql<number>`(select count(*)::int from ${tags} where ${tags.userId} = ${userId})`,
+      collections: sql<number>`(select count(*)::int from ${collections} where ${collections.userId} = ${userId})`,
     })
     .from(savedItems)
     .where(eq(savedItems.userId, userId));
 
-  const allTags = await db.select({ id: tags.id }).from(tags).where(eq(tags.userId, userId));
-  const allCollections = await db
-    .select({ id: collections.id })
-    .from(collections)
-    .where(eq(collections.userId, userId));
-
-  const inboxCount = allItems.filter((item) => item.status === "INBOX").length;
-  const continueCount = allItems.filter(
-    (item) =>
-      item.status === "IN_PROGRESS" ||
-      (item.progress > 0 && item.status !== "FINISHED" && item.status !== "ARCHIVED")
-  ).length;
-  const favoritesCount = allItems.filter((item) => item.isFavorite).length;
-  const archiveCount = allItems.filter((item) => item.status === "ARCHIVED").length;
-
   return {
-    inbox: inboxCount,
-    continue: continueCount,
-    favorites: favoritesCount,
-    collections: allCollections.length,
-    tags: allTags.length,
-    archive: archiveCount,
-    total: allItems.length,
+    inbox: Number(row?.inbox ?? 0),
+    continue: Number(row?.continue ?? 0),
+    favorites: Number(row?.favorites ?? 0),
+    collections: Number(row?.collections ?? 0),
+    tags: Number(row?.tags ?? 0),
+    archive: Number(row?.archive ?? 0),
+    total: Number(row?.total ?? 0),
   };
 }
 
+/**
+ * Resolves tag names to tag ids in constant query count (one lookup + one
+ * batch insert, plus one re-read only if a concurrent create won a race).
+ */
 async function findOrCreateTagIdsByName(
   tx: DbClient,
   userId: string,
   rawNames: string[]
 ): Promise<string[]> {
-  const names = [...new Set(rawNames.map(normalizeTagName).filter(Boolean))];
-  const ids: string[] = [];
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of rawNames) {
+    const name = normalizeTagName(raw);
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  if (names.length === 0) return [];
 
-  for (const name of names) {
-    const [existing] = await tx
-      .select({ id: tags.id })
+  const selectByLowerNames = async (lowerNames: string[]) =>
+    tx
+      .select({ id: tags.id, name: tags.name })
       .from(tags)
-      .where(and(eq(tags.userId, userId), sql`lower(${tags.name}) = lower(${name})`))
-      .limit(1);
+      .where(and(eq(tags.userId, userId), inArray(sql`lower(${tags.name})`, lowerNames)));
 
-    if (existing) {
-      ids.push(existing.id);
-      continue;
-    }
+  const byLowerName = new Map<string, string>();
+  const existing = await selectByLowerNames(names.map((name) => name.toLowerCase()));
+  for (const row of existing) {
+    byLowerName.set(row.name.toLowerCase(), row.id);
+  }
 
-    const [created] = await tx
+  const missing = names.filter((name) => !byLowerName.has(name.toLowerCase()));
+  if (missing.length > 0) {
+    const inserted = await tx
       .insert(tags)
-      .values({
-        id: randomUUID(),
-        userId,
-        name,
-        color: getRandomTagColor(),
-      })
+      .values(
+        missing.map((name) => ({
+          id: randomUUID(),
+          userId,
+          name,
+          color: getRandomTagColor(),
+        }))
+      )
       .onConflictDoNothing()
-      .returning({ id: tags.id });
+      .returning({ id: tags.id, name: tags.name });
 
-    if (created) {
-      ids.push(created.id);
-      continue;
+    for (const row of inserted) {
+      byLowerName.set(row.name.toLowerCase(), row.id);
     }
 
     // Lost a race with a concurrent create of the same (case-insensitive) name.
-    const [raced] = await tx
-      .select({ id: tags.id })
-      .from(tags)
-      .where(and(eq(tags.userId, userId), sql`lower(${tags.name}) = lower(${name})`))
-      .limit(1);
-
-    if (raced) ids.push(raced.id);
+    const stillMissing = names.filter((name) => !byLowerName.has(name.toLowerCase()));
+    if (stillMissing.length > 0) {
+      const raced = await selectByLowerNames(stillMissing.map((name) => name.toLowerCase()));
+      for (const row of raced) {
+        byLowerName.set(row.name.toLowerCase(), row.id);
+      }
+    }
   }
 
-  return ids;
+  return names
+    .map((name) => byLowerName.get(name.toLowerCase()))
+    .filter((id): id is string => Boolean(id));
 }
 
 function getRandomTagColor(): string {

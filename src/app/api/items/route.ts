@@ -37,8 +37,10 @@ const listQuerySchema = z.object({
   domain: z.string().max(255).optional(),
   sortBy: z.enum(["savedAt", "title", "progress"]).default("savedAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
+  // Page size is clamped to 1–100 by the service; negative offsets are rejected.
+  limit: z.coerce.number().int().finite().optional(),
   offset: z.coerce.number().int().min(0).optional(),
+  inProgress: z.enum(["true", "false"]).optional(),
 });
 
 const MAX_CREATES_PER_MINUTE = 60;
@@ -57,23 +59,31 @@ export async function GET(req: NextRequest) {
     }
 
     const query = parsed.data;
-    const items = await getItems({
-      userId: session.id,
-      status: query.status,
-      isFavorite: query.favorite !== undefined ? query.favorite === "true" : undefined,
-      type: query.type,
-      tagId: query.tagId,
-      collectionId: query.collectionId,
-      domain: query.domain,
-      sortBy: query.sortBy,
-      sortOrder: query.sortOrder,
-      limit: query.limit,
-      offset: query.offset,
+    const [page, stats] = await Promise.all([
+      getItems({
+        userId: session.id,
+        status: query.status,
+        isFavorite: query.favorite !== undefined ? query.favorite === "true" : undefined,
+        type: query.type,
+        tagId: query.tagId,
+        collectionId: query.collectionId,
+        domain: query.domain,
+        inProgress: query.inProgress === "true" ? true : undefined,
+        sortBy: query.sortBy,
+        sortOrder: query.sortOrder,
+        limit: query.limit,
+        offset: query.offset,
+      }),
+      getStats(session.id),
+    ]);
+
+    return NextResponse.json({
+      items: page.items,
+      total: page.total,
+      limit: page.limit,
+      offset: page.offset,
+      stats,
     });
-
-    const stats = await getStats(session.id);
-
-    return NextResponse.json({ items, stats });
   } catch (error) {
     return handleServiceError("GET items error", error);
   }

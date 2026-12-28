@@ -1,16 +1,24 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import type { Logger } from "drizzle-orm";
 import path from "node:path";
 import * as schema from "./schema";
 import type { DbClient } from "./index";
 
 export const TEST_MIGRATIONS_FOLDER = path.join(process.cwd(), "drizzle");
 
+export interface CreateTestDbOptions {
+  /** Optional Drizzle logger used by query-count sanity tests. */
+  logger?: Logger;
+}
+
 /** Creates an isolated, ephemeral in-memory Postgres (PGlite) bootstrapped from `drizzle/`. */
-export async function createTestDb(): Promise<{ client: PGlite; db: DbClient }> {
+export async function createTestDb(
+  options: CreateTestDbOptions = {}
+): Promise<{ client: PGlite; db: DbClient }> {
   const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const db = drizzle(client, { schema, logger: options.logger });
   await migrate(db, { migrationsFolder: TEST_MIGRATIONS_FOLDER });
   return { client, db };
 }

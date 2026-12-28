@@ -72,6 +72,12 @@ export const savedItems = pgTable(
     index("saved_items_domain_idx").on(table.domain),
     index("saved_items_type_idx").on(table.type),
     index("saved_items_user_status_idx").on(table.userId, table.status),
+    index("saved_items_user_status_saved_idx").on(
+      table.userId,
+      table.status,
+      table.savedAt.desc()
+    ),
+    index("saved_items_user_saved_idx").on(table.userId, table.savedAt.desc()),
     check(
       "saved_items_status_check",
       sql`${table.status} in ('INBOX', 'WANT_TO_READ', 'IN_PROGRESS', 'FINISHED', 'ARCHIVED')`
