@@ -56,7 +56,7 @@ export interface GetItemsOptions {
   inProgress?: boolean;
   /** Exclude items whose status is in this list. */
   excludeStatuses?: ItemStatus[];
-  /** Only items with a known duration between 1 and `maxDuration` minutes. */
+  /** Only items with a known (non-estimated) duration between 1 and `maxDuration` minutes. */
   maxDuration?: number;
   limit?: number;
   offset?: number;
@@ -79,6 +79,7 @@ export interface CreateItemInput {
   faviconUrl?: string | null;
   author?: string | null;
   duration?: number | null;
+  durationIsEstimate?: boolean;
   stars?: number | null;
   language?: string | null;
   status?: ItemStatus;
@@ -187,6 +188,10 @@ export async function createItem(
       faviconUrl: data.faviconUrl || null,
       author: data.author || null,
       duration: data.duration ?? null,
+      durationIsEstimate:
+        data.duration !== null && data.duration !== undefined && data.duration > 0
+          ? data.durationIsEstimate === true
+          : false,
       stars: data.stars ?? null,
       language: data.language || null,
       status,
@@ -245,6 +250,26 @@ export async function createItem(
   if (!item) throw new Error("Failed to load saved item");
 
   return { item, duplicate: outcome.duplicate };
+}
+
+/**
+ * Looks up a user's saved item by its normalized URL, returning the full item
+ * with tags/collections/notes. Used by the extension endpoint to answer
+ * duplicate saves without re-fetching remote metadata.
+ */
+export async function getItemByUrl(
+  userId: string,
+  url: string,
+  client?: DbClient
+): Promise<ItemWithDetails | null> {
+  const db = client ?? (await getDb());
+  const [existing] = await db
+    .select({ id: savedItems.id })
+    .from(savedItems)
+    .where(and(eq(savedItems.userId, userId), eq(savedItems.url, url)))
+    .limit(1);
+  if (!existing) return null;
+  return getItemById(existing.id, userId, db);
 }
 
 export async function getItemById(
@@ -337,7 +362,14 @@ function buildItemConditions(db: DbClient, options: GetItemsOptions): SQL | unde
   }
 
   if (options.maxDuration !== undefined) {
-    conditions.push(and(gt(savedItems.duration, 0), lte(savedItems.duration, options.maxDuration))!);
+    // Estimated reading times are not real lengths, so they never qualify as quick wins.
+    conditions.push(
+      and(
+        gt(savedItems.duration, 0),
+        lte(savedItems.duration, options.maxDuration),
+        eq(savedItems.durationIsEstimate, false)
+      )!
+    );
   }
 
   if (options.search?.trim()) {
@@ -543,7 +575,11 @@ export async function updateItem(
     if (updates.title !== undefined) itemUpdates.title = updates.title;
     if (updates.description !== undefined) itemUpdates.description = updates.description;
     if (updates.isFavorite !== undefined) itemUpdates.isFavorite = updates.isFavorite;
-    if (updates.duration !== undefined) itemUpdates.duration = updates.duration;
+    if (updates.duration !== undefined) {
+      itemUpdates.duration = updates.duration;
+      // A duration supplied through the edit API is user-confirmed, not an estimate.
+      itemUpdates.durationIsEstimate = false;
+    }
     if (updates.stars !== undefined) itemUpdates.stars = updates.stars;
     if (updates.language !== undefined) itemUpdates.language = updates.language;
 

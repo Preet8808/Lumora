@@ -15,7 +15,7 @@ export function CollectionsClient({ initialCollections }: CollectionsClientProps
   const [isCreating, setIsCreating] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [color, setColor] = useState("#6366f1");
+  const color = "#6366f1";
   const [saving, setSaving] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 

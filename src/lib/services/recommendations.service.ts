@@ -58,6 +58,7 @@ export function selectQuickWins(
     .filter(
       (item) =>
         isActiveItem(item) &&
+        !item.durationIsEstimate &&
         item.duration !== null &&
         item.duration > 0 &&
         item.duration <= QUICK_WIN_MAX_MINUTES
@@ -103,8 +104,13 @@ export function scoreRecommendationItems(
       reasons.push(`${item.progress}% in progress`);
     }
 
-    // 3. Quick wins heuristic (duration <= 15 minutes).
-    if (item.duration && item.duration > 0 && item.duration <= QUICK_WIN_MAX_MINUTES) {
+    // 3. Quick wins heuristic (known duration <= 15 minutes; estimates don't count).
+    if (
+      !item.durationIsEstimate &&
+      item.duration &&
+      item.duration > 0 &&
+      item.duration <= QUICK_WIN_MAX_MINUTES
+    ) {
       score += 12;
       reasons.push(`Quick read (${item.duration}m)`);
     }

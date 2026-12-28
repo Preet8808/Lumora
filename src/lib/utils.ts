@@ -22,26 +22,21 @@ export function formatTimeAgo(dateInput: Date | string | number): string {
   return `${Math.floor(diffInDays / 365)}y ago`;
 }
 
-export function formatDuration(durationSecondsOrMinutes: number | null, type?: string): string | null {
-  if (!durationSecondsOrMinutes || durationSecondsOrMinutes <= 0) return null;
-  // If it's over 1000 and type is youtube, it's likely seconds, else minutes
-  if (durationSecondsOrMinutes > 120 && type === "youtube") {
-    const minutes = Math.floor(durationSecondsOrMinutes / 60);
-    const hours = Math.floor(minutes / 60);
-    const remainingMins = minutes % 60;
-    if (hours > 0) {
-      return `${hours}h ${remainingMins}m`;
-    }
-    return `${minutes} min`;
+export function formatDuration(
+  durationMinutes: number | null | undefined,
+  isEstimate = false
+): string | null {
+  if (!durationMinutes || durationMinutes <= 0) return null;
+  const totalMinutes = Math.round(durationMinutes);
+  let base: string;
+  if (totalMinutes >= 60) {
+    const hours = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    base = mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  } else {
+    base = `${totalMinutes} min`;
   }
-
-  if (durationSecondsOrMinutes >= 60) {
-    const hours = Math.floor(durationSecondsOrMinutes / 60);
-    const mins = durationSecondsOrMinutes % 60;
-    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-  }
-
-  return `${durationSecondsOrMinutes} min`;
+  return isEstimate ? `${base} (est.)` : base;
 }
 
 export function extractDomain(url: string): string {

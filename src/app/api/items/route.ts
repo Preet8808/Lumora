@@ -4,44 +4,7 @@ import { createItem, getItems, getStats } from "@/lib/services/items.service";
 import { isSafeUrl, toHttpUrl } from "@/lib/metadata/ssrf";
 import { handleServiceError, rateLimited } from "@/lib/api/http";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
-import { ITEM_STATUSES, ITEM_TYPES } from "@/lib/db/schema";
-import { z } from "zod";
-
-const createItemSchema = z.object({
-  url: z.string().trim().max(2048).url("Valid URL required"),
-  title: z.string().trim().min(1, "Title required").max(300, "Title is too long"),
-  description: z.string().max(2000, "Description is too long").optional(),
-  // Accepted for backward compatibility but ignored: the server derives it from the URL.
-  domain: z.string().max(255).optional(),
-  type: z.enum(ITEM_TYPES).optional(),
-  thumbnailUrl: z.string().max(2048).nullable().optional(),
-  faviconUrl: z.string().max(2048).nullable().optional(),
-  author: z.string().max(200).nullable().optional(),
-  duration: z.number().int().min(0).max(100_000).nullable().optional(),
-  stars: z.number().int().min(0).max(10_000_000).nullable().optional(),
-  language: z.string().max(50).nullable().optional(),
-  status: z.enum(ITEM_STATUSES).optional(),
-  isFavorite: z.boolean().optional(),
-  tagIds: z.array(z.string().max(100)).max(50).optional(),
-  tagNames: z.array(z.string().trim().max(50)).max(20).optional(),
-  collectionIds: z.array(z.string().max(100)).max(50).optional(),
-  note: z.string().max(10_000, "Note is too long").optional(),
-});
-
-const listQuerySchema = z.object({
-  status: z.enum(ITEM_STATUSES).optional(),
-  favorite: z.enum(["true", "false"]).optional(),
-  type: z.enum(ITEM_TYPES).optional(),
-  tagId: z.string().max(100).optional(),
-  collectionId: z.string().max(100).optional(),
-  domain: z.string().max(255).optional(),
-  sortBy: z.enum(["savedAt", "title", "progress"]).default("savedAt"),
-  sortOrder: z.enum(["asc", "desc"]).default("desc"),
-  // Page size is clamped to 1–100 by the service; negative offsets are rejected.
-  limit: z.coerce.number().int().finite().optional(),
-  offset: z.coerce.number().int().min(0).optional(),
-  inProgress: z.enum(["true", "false"]).optional(),
-});
+import { createItemSchema, listQuerySchema } from "@/lib/validation/schemas";
 
 const MAX_CREATES_PER_MINUTE = 60;
 

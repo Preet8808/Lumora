@@ -1,22 +1,23 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Sun, Moon } from "lucide-react";
 
-export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+// Hydration-safe "is mounted" flag without calling setState inside an effect.
+const subscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+export function ThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const mounted = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
 
   if (!mounted) {
-    return <div className="w-8 h-8 rounded-lg bg-zinc-800/40" />;
+    return <div className="w-8 h-8 rounded-lg bg-zinc-800/40" aria-hidden="true" />;
   }
 
-  const isDark = theme === "dark" || theme === "system";
+  const isDark = resolvedTheme === "dark";
 
   return (
     <button

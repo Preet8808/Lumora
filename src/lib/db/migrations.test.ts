@@ -14,6 +14,14 @@ const PERF_DOWN_SQL = fs.readFileSync(
   path.join(MIGRATIONS_FOLDER, "down", "0001_perf_indexes.down.sql"),
   "utf8"
 );
+const ESTIMATE_UP_SQL = fs.readFileSync(
+  path.join(MIGRATIONS_FOLDER, "0002_duration_estimate.sql"),
+  "utf8"
+);
+const ESTIMATE_DOWN_SQL = fs.readFileSync(
+  path.join(MIGRATIONS_FOLDER, "down", "0002_duration_estimate.down.sql"),
+  "utf8"
+);
 
 const PERF_INDEXES = ["saved_items_user_status_saved_idx", "saved_items_user_saved_idx"];
 
@@ -54,6 +62,13 @@ async function listConstraints(client: PGlite): Promise<string[]> {
   return result.rows.map((row) => row.conname);
 }
 
+async function listSavedItemColumns(client: PGlite): Promise<string[]> {
+  const result = await client.query<{ column_name: string }>(
+    "select column_name from information_schema.columns where table_name = 'saved_items' order by column_name"
+  );
+  return result.rows.map((row) => row.column_name);
+}
+
 describe("drizzle migrations", () => {
   it("applies from empty, survives a down/up cycle and is idempotent", async () => {
     const client = new PGlite();
@@ -83,9 +98,26 @@ describe("drizzle migrations", () => {
         ])
       );
 
+      // 0002 adds a non-null estimate flag defaulting to false.
+      expect(await listSavedItemColumns(client)).toContain("duration_is_estimate");
+      const estimateColumn = await client.query<{
+        column_name: string;
+        is_nullable: string;
+        column_default: string | null;
+      }>(
+        "select column_name, is_nullable, column_default from information_schema.columns where table_name = 'saved_items' and column_name = 'duration_is_estimate'"
+      );
+      expect(estimateColumn.rows).toEqual([
+        { column_name: "duration_is_estimate", is_nullable: "NO", column_default: "false" },
+      ]);
+
       // Re-running migrations on an up-to-date database is a no-op.
       await runMigrator(client);
       expect(await listTables(client)).toEqual(APP_TABLES);
+
+      // 0002 up SQL is idempotent on its own (safe re-run).
+      await client.exec(ESTIMATE_UP_SQL);
+      expect(await listSavedItemColumns(client)).toContain("duration_is_estimate");
 
       // Rolling back 0001 drops only the perf indexes and is re-runnable.
       await client.exec(PERF_DOWN_SQL);
@@ -94,6 +126,13 @@ describe("drizzle migrations", () => {
       expect(afterPerfDown).not.toContain("saved_items_user_saved_idx");
       expect(afterPerfDown).toContain("saved_items_user_url_unique");
       await client.exec(PERF_DOWN_SQL);
+
+      // Rolling back 0002 drops only the estimate column and is re-runnable.
+      await client.exec(ESTIMATE_DOWN_SQL);
+      expect(await listSavedItemColumns(client)).not.toContain("duration_is_estimate");
+      expect(await listSavedItemColumns(client)).toContain("duration");
+      await client.exec(ESTIMATE_DOWN_SQL);
+      expect(await listSavedItemColumns(client)).not.toContain("duration_is_estimate");
 
       // Down migration removes every app table (and the Drizzle journal).
       await client.exec(DOWN_SQL);
@@ -104,6 +143,7 @@ describe("drizzle migrations", () => {
       expect(await listTables(client)).toEqual(APP_TABLES);
       expect(await listIndexes(client)).toContain("saved_items_user_url_unique");
       expect(await listIndexes(client)).toEqual(expect.arrayContaining(PERF_INDEXES));
+      expect(await listSavedItemColumns(client)).toContain("duration_is_estimate");
     } finally {
       await client.close();
     }
@@ -241,19 +281,26 @@ describe("drizzle migrations", () => {
         type: string;
         progress: number;
         duration: number | null;
-      }>("select id, title, status, type, progress, duration from saved_items order by id");
+        duration_is_estimate: boolean;
+      }>(
+        "select id, title, status, type, progress, duration, duration_is_estimate from saved_items order by id"
+      );
       expect(items.rows).toEqual([
-        { id: "s2", title: "newer title", status: "INBOX", type: "website", progress: 100, duration: 5 },
-        { id: "s3", title: "article", status: "INBOX", type: "article", progress: 0, duration: 10 },
-        { id: "s4", title: "finished", status: "FINISHED", type: "youtube", progress: 100, duration: null },
-        { id: "s5", title: "same url other user", status: "INBOX", type: "website", progress: 0, duration: null },
+        { id: "s2", title: "newer title", status: "INBOX", type: "website", progress: 100, duration: 5, duration_is_estimate: false },
+        { id: "s3", title: "article", status: "INBOX", type: "article", progress: 0, duration: 10, duration_is_estimate: false },
+        { id: "s4", title: "finished", status: "FINISHED", type: "youtube", progress: 100, duration: null, duration_is_estimate: false },
+        { id: "s5", title: "same url other user", status: "INBOX", type: "website", progress: 0, duration: null, duration_is_estimate: false },
       ]);
 
-      // stars/language columns exist and default to NULL.
+      // stars/language default to NULL; duration_is_estimate defaults to false.
       const newColumns = await client.query<{ column_name: string }>(
-        "select column_name from information_schema.columns where table_name = 'saved_items' and column_name in ('stars', 'language')"
+        "select column_name from information_schema.columns where table_name = 'saved_items' and column_name in ('stars', 'language', 'duration_is_estimate')"
       );
-      expect(newColumns.rows.map((r) => r.column_name).sort()).toEqual(["language", "stars"]);
+      expect(newColumns.rows.map((r) => r.column_name).sort()).toEqual([
+        "duration_is_estimate",
+        "language",
+        "stars",
+      ]);
 
       // item/tag links were re-pointed to the surviving rows before duplicates were removed.
       const tagLinks = await client.query<{ item_id: string; tag_id: string }>(

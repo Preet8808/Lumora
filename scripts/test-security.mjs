@@ -2,18 +2,30 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 /**
- * PR1/PR2 security & data-integrity API checks. Run against a locally seeded server:
+ * PR1/PR2/PR3/PR4 security, data-integrity & metadata API checks. Run against a
+ * locally seeded server:
  *   npm run db:seed
- *   npm run dev   (or: npm run build && npm start)
- *   node scripts/test-security.mjs
+ *   METADATA_OFFLINE=true npm run dev   (or: npm run build && METADATA_OFFLINE=true npm start)
+ *   BASE_URL=http://localhost:3000 node scripts/test-security.mjs
  *
  * Set EXPECT_PRODUCTION=1 when running against `next start` (NODE_ENV=production)
- * to also assert HSTS and the Secure cookie flag.
+ * to also assert HSTS and the Secure cookie flag. Resources created by this
+ * script (items, tags, collections, API keys) are deleted in a cleanup step so
+ * repeated runs stay idempotent.
  */
 
-const BASE_URL = process.env.BASE_URL || "http://localhost:3000";
+const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 const EXPECT_PRODUCTION = process.env.EXPECT_PRODUCTION === "1";
 const RUN_ID = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+
+const cleanup = { resources: [] };
+
+/** Registers a created resource so cleanupRun() removes it even after failures. */
+function track(kind, id, owner = "demo") {
+  if (typeof id === "string" && id.length > 0) {
+    cleanup.resources.push({ kind, id, owner });
+  }
+}
 
 let passed = 0;
 function ok(label) {
@@ -253,6 +265,7 @@ async function testExtensionAuthAndKeys(cookie) {
   assert.ok(created.token.startsWith("lmr_"), "Token should start with lmr_");
   assert.ok(created.token.startsWith(created.apiKey.prefix), "Prefix should match token");
   assert.ok(created.apiKey.prefix.length <= 12, "Prefix must stay short");
+  track("apiKey", created.apiKey.id);
   ok("API key created; plaintext token returned once");
 
   const listRes = await fetch(`${BASE_URL}/api/api-keys`, {
@@ -280,6 +293,7 @@ async function testExtensionAuthAndKeys(cookie) {
   const savedBody = await readJson(validSave);
   assert.equal(validSave.status, 201, `Valid extension save failed: ${JSON.stringify(savedBody)}`);
   assert.equal(validSave.headers.get("access-control-allow-origin"), "*");
+  track("item", savedBody.item?.id);
   ok("Valid API key saves item via extension endpoint");
 
   const listAfter = await readJson(
@@ -352,6 +366,7 @@ async function testDataIntegrity(cookie) {
   });
   const firstBody = await readJson(first);
   assert.equal(first.status, 201, `Create failed: ${JSON.stringify(firstBody)}`);
+  track("item", firstBody.item.id);
 
   const dup = await fetch(`${BASE_URL}/api/items`, {
     method: "POST",
@@ -375,6 +390,7 @@ async function testDataIntegrity(cookie) {
   });
   const tagCreated = await readJson(tagCreate);
   assert.equal(tagCreate.status, 201, `Tag create failed: ${JSON.stringify(tagCreated)}`);
+  track("tag", tagCreated.tag.id);
   const tagAgain = await fetch(`${BASE_URL}/api/tags`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cookie },
@@ -391,7 +407,9 @@ async function testDataIntegrity(cookie) {
     headers: { "Content-Type": "application/json", Cookie: cookie },
     body: JSON.stringify({ name: colName }),
   });
-  assert.equal(colCreate.status, 201);
+  const colCreated = await readJson(colCreate);
+  assert.equal(colCreate.status, 201, `Collection create failed: ${JSON.stringify(colCreated)}`);
+  track("collection", colCreated.collection?.id);
   const colDup = await fetch(`${BASE_URL}/api/collections`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cookie },
@@ -471,7 +489,9 @@ async function testDataIntegrity(cookie) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: "alice@lumora.app", password: "password123" }),
   });
-  const aliceCookie = (aliceLogin.headers.get("set-cookie") || "").split(";")[0];
+  assert.equal(aliceLogin.status, 200, "Alice login failed");
+  const aliceCookie = (aliceLogin.headers.get("set-cookie") || "").split(";")[0].trim();
+  assert.ok(aliceCookie.startsWith("lumora_session="), "Alice session cookie missing");
   const aliceTagRes = await fetch(`${BASE_URL}/api/tags`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: aliceCookie },
@@ -479,6 +499,7 @@ async function testDataIntegrity(cookie) {
   });
   const aliceTag = await readJson(aliceTagRes);
   assert.equal(aliceTagRes.status, 201);
+  track("tag", aliceTag.tag.id, "alice");
 
   const hijack = await fetch(itemUrl, {
     method: "PATCH",
@@ -587,6 +608,7 @@ async function testPaginationAndSearch(cookie) {
       body: JSON.stringify({ name: `pr3-filter-${RUN_ID}` }),
     })
   );
+  track("tag", tag.tag?.id);
   const col = await readJson(
     await fetch(`${BASE_URL}/api/collections`, {
       method: "POST",
@@ -594,6 +616,7 @@ async function testPaginationAndSearch(cookie) {
       body: JSON.stringify({ name: `pr3-col-${RUN_ID}` }),
     })
   );
+  track("collection", col.collection?.id);
   const collectionId = col.collection.id;
   const createRes = await fetch(`${BASE_URL}/api/items`, {
     method: "POST",
@@ -607,9 +630,10 @@ async function testPaginationAndSearch(cookie) {
   });
   const created = await readJson(createRes);
   assert.equal(createRes.status, 201, `PR3 item create failed: ${JSON.stringify(created)}`);
+  track("item", created.item?.id);
   // Add newer untagged items so the filtered item is no longer near the top.
   for (let i = 0; i < 3; i += 1) {
-    const newer = await fetch(`${BASE_URL}/api/items`, {
+    const newerRes = await fetch(`${BASE_URL}/api/items`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie },
       body: JSON.stringify({
@@ -617,7 +641,9 @@ async function testPaginationAndSearch(cookie) {
         title: `PR3 newer ${i}`,
       }),
     });
-    assert.equal(newer.status, 201, "PR3 newer item create failed");
+    const newer = await readJson(newerRes);
+    assert.equal(newerRes.status, 201, `PR3 newer item create failed: ${JSON.stringify(newer)}`);
+    track("item", newer.item?.id);
   }
 
   const byTag = await readJson(
@@ -669,8 +695,129 @@ async function testPaginationAndSearch(cookie) {
   ok("Dashboard API returns derived sections + stats");
 }
 
+async function testPr4Hardening(cookie) {
+  console.log("\n11. PR4 validation hardening & duration estimates");
+
+  // Zod hardening: oversized title, >20 tagNames, >100 bulk itemIds and
+  // malformed numeric query params must all be rejected with 400.
+  const postItem = (body) =>
+    fetch(`${BASE_URL}/api/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify(body),
+    });
+
+  const longTitle = await postItem({
+    url: `https://example.com/?pr4-title=${RUN_ID}`,
+    title: "x".repeat(301),
+  });
+  assert.equal(longTitle.status, 400, "Title longer than 300 characters must be rejected");
+
+  const tooManyTags = await postItem({
+    url: `https://example.com/?pr4-tags=${RUN_ID}`,
+    title: "PR4 too many tags",
+    tagNames: Array.from({ length: 21 }, (_, i) => `pr4-tag-${i}`),
+  });
+  assert.equal(tooManyTags.status, 400, "More than 20 tagNames must be rejected");
+
+  const tooManyBulk = await fetch(`${BASE_URL}/api/items/bulk`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({
+      action: "archive",
+      itemIds: Array.from({ length: 101 }, (_, i) => `id-${i}`),
+    }),
+  });
+  assert.equal(tooManyBulk.status, 400, "More than 100 bulk itemIds must be rejected");
+
+  for (const query of ["limit=abc", "limit=1.5", "limit=Infinity"]) {
+    const res = await fetch(`${BASE_URL}/api/items?${query}`, { headers: { Cookie: cookie } });
+    assert.equal(res.status, 400, `Query "${query}" must be rejected with 400`);
+    const searchRes = await fetch(`${BASE_URL}/api/search?${query}`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(searchRes.status, 400, `Search query "${query}" must be rejected with 400`);
+  }
+  const fractionalOffset = await fetch(`${BASE_URL}/api/items?offset=1.5`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(fractionalOffset.status, 400, "Fractional offset must be rejected with 400");
+  ok("Oversized title/tags/bulk arrays and malformed numeric query params return 400");
+
+  // Unknown durations stay null; reading-time estimates are flagged and excluded
+  // from Quick Wins; an explicit duration edit clears the flag and qualifies.
+  const estimatedRes = await postItem({
+    url: `https://example.com/?pr4-est=${RUN_ID}`,
+    title: "PR4 estimated reading time",
+    type: "article",
+    duration: 5,
+    durationIsEstimate: true,
+  });
+  const estimatedBody = await readJson(estimatedRes);
+  assert.equal(estimatedRes.status, 201, `Estimate create failed: ${JSON.stringify(estimatedBody)}`);
+  track("item", estimatedBody.item?.id);
+  assert.equal(estimatedBody.item.duration, 5);
+  assert.equal(estimatedBody.item.durationIsEstimate, true, "Estimate flag must persist");
+
+  const knownRes = await postItem({
+    url: `https://example.com/?pr4-known=${RUN_ID}`,
+    title: "PR4 known duration",
+    duration: 5,
+  });
+  const knownBody = await readJson(knownRes);
+  assert.equal(knownRes.status, 201, `Known create failed: ${JSON.stringify(knownBody)}`);
+  track("item", knownBody.item?.id);
+  assert.equal(knownBody.item.duration, 5);
+  assert.equal(knownBody.item.durationIsEstimate, false);
+
+  const unknownRes = await postItem({
+    url: `https://example.com/?pr4-unknown=${RUN_ID}`,
+    title: "PR4 unknown duration",
+  });
+  const unknownBody = await readJson(unknownRes);
+  assert.equal(unknownRes.status, 201, `Unknown create failed: ${JSON.stringify(unknownBody)}`);
+  track("item", unknownBody.item?.id);
+  assert.equal(unknownBody.item.duration, null, "Unknown duration must stay null (never faked)");
+  assert.equal(unknownBody.item.durationIsEstimate, false);
+  ok("Durations stay null when unknown and reading-time estimates are flagged");
+
+  const dashboard = await readJson(
+    await fetch(`${BASE_URL}/api/dashboard`, { headers: { Cookie: cookie } })
+  );
+  assert.ok(
+    dashboard.quickWins.some((i) => i.id === knownBody.item.id),
+    "Known 5-minute item must appear in Quick Wins"
+  );
+  assert.ok(
+    !dashboard.quickWins.some((i) => i.id === estimatedBody.item.id),
+    "Estimated reading time must not appear in Quick Wins"
+  );
+  ok("Quick Wins excludes estimated reading times");
+
+  const confirmRes = await fetch(`${BASE_URL}/api/items/${estimatedBody.item.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ duration: 5 }),
+  });
+  const confirmBody = await readJson(confirmRes);
+  assert.equal(confirmRes.status, 200);
+  assert.equal(
+    confirmBody.item.durationIsEstimate,
+    false,
+    "Explicit duration update must clear the estimate flag"
+  );
+  const dashboardAfter = await readJson(
+    await fetch(`${BASE_URL}/api/dashboard`, { headers: { Cookie: cookie } })
+  );
+  assert.ok(
+    dashboardAfter.quickWins.some((i) => i.id === estimatedBody.item.id),
+    "User-confirmed duration must qualify for Quick Wins"
+  );
+  ok("Explicit duration edit clears the estimate flag and qualifies for Quick Wins");
+}
+
 async function testLogoutAll(cookie) {
-  console.log("\n11. Session revocation (logout-all / token version)");
+  console.log("\n12. Session revocation (logout-all / token version)");
   const res = await fetch(`${BASE_URL}/api/auth/logout-all`, {
     method: "POST",
     headers: { Cookie: cookie },
@@ -689,26 +836,84 @@ async function testLogoutAll(cookie) {
   ok("logout-all invalidates existing tokens; fresh login works");
 }
 
+async function freshCookie(email) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: "password123" }),
+    });
+    if (res.status !== 200) return null;
+    const cookie = (res.headers.get("set-cookie") || "").split(";")[0].trim();
+    return cookie.startsWith("lumora_session=") ? cookie : null;
+  } catch {
+    return null;
+  }
+}
+
+async function cleanupRun() {
+  if (cleanup.resources.length === 0) return;
+  const cookies = {
+    demo: await freshCookie("demo@lumora.app"),
+    alice: await freshCookie("alice@lumora.app"),
+  };
+  const pathFor = (kind, id) => {
+    if (kind === "item") return `/api/items/${id}`;
+    if (kind === "tag") return `/api/tags/${id}`;
+    if (kind === "collection") return `/api/collections/${id}`;
+    return `/api/api-keys/${id}`;
+  };
+  const failures = [];
+  for (const { kind, id, owner } of [...cleanup.resources].reverse()) {
+    const cookie = cookies[owner];
+    if (!cookie) {
+      failures.push(`${kind} ${id}: no ${owner} session for cleanup`);
+      continue;
+    }
+    try {
+      const res = await fetch(`${BASE_URL}${pathFor(kind, id)}`, {
+        method: "DELETE",
+        headers: { Cookie: cookie },
+      });
+      if (res.status !== 200 && res.status !== 404) {
+        failures.push(`${kind} ${id}: HTTP ${res.status}`);
+      }
+    } catch (err) {
+      failures.push(`${kind} ${id}: ${err.message}`);
+    }
+  }
+  if (failures.length > 0) {
+    console.warn(`\n⚠️  Cleanup completed with issues: ${failures.join("; ")}`);
+  } else {
+    console.log(`\n🧹 Cleaned up ${cleanup.resources.length} test resource(s)`);
+  }
+}
+
 async function main() {
-  console.log(`Lumora PR1/PR2/PR3 security, integrity & performance checks against ${BASE_URL}`);
+  console.log(`Lumora PR1-PR4 security, integrity, performance & hardening checks against ${BASE_URL}`);
   const probe = await fetch(`${BASE_URL}/`).catch(() => null);
   if (!probe) {
     console.error(`Cannot reach ${BASE_URL}. Start the server first.`);
     process.exit(1);
   }
 
-  await testHeaders();
-  await testSeedRemoved();
-  const cookie = await testLoginAndCookie();
-  await testItemUrlValidation(cookie);
-  await testMetadata(cookie);
-  await testExtensionAuthAndKeys(cookie);
-  await testDemoFlag();
-  await testDataIntegrity(cookie);
-  await testPaginationAndSearch(cookie);
-  await testLogoutAll(cookie);
+  try {
+    await testHeaders();
+    await testSeedRemoved();
+    const cookie = await testLoginAndCookie();
+    track("item", await testItemUrlValidation(cookie));
+    await testMetadata(cookie);
+    await testExtensionAuthAndKeys(cookie);
+    await testDemoFlag();
+    await testDataIntegrity(cookie);
+    await testPaginationAndSearch(cookie);
+    await testPr4Hardening(cookie);
+    await testLogoutAll(cookie);
 
-  console.log(`\n✅ All ${passed} security & data-integrity API checks passed.`);
+    console.log(`\n✅ All ${passed} security & data-integrity API checks passed.`);
+  } finally {
+    await cleanupRun();
+  }
 }
 
 main().catch((err) => {

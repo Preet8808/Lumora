@@ -1,16 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getItemNote, upsertItemNote, NOTE_MAX_LENGTH } from "@/lib/services/notes.service";
+import { getItemNote, upsertItemNote } from "@/lib/services/notes.service";
 import { handleServiceError, serverError } from "@/lib/api/http";
-import { z } from "zod";
-
-const noteSchema = z.object({
-  content: z
-    .string()
-    .trim()
-    .min(1, "Content cannot be empty")
-    .max(NOTE_MAX_LENGTH, "Note is too long"),
-});
+import { noteSchema } from "@/lib/validation/schemas";
 
 export async function GET(
   _req: NextRequest,

@@ -6,9 +6,7 @@ import {
   ArrowRight,
   Inbox,
   Search,
-  CheckCircle2,
   Play,
-  Star,
   ExternalLink,
 } from "lucide-react";
 

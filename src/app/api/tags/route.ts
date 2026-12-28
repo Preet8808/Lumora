@@ -2,16 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { getUserTags, createTag } from "@/lib/services/tags.service";
 import { handleServiceError, serverError } from "@/lib/api/http";
-import { z } from "zod";
-
-const hexColorSchema = z
-  .string()
-  .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a hex value like #6366f1");
-
-const createTagSchema = z.object({
-  name: z.string().trim().min(1, "Tag name is required").max(50, "Tag name is too long"),
-  color: hexColorSchema.optional(),
-});
+import { createTagSchema } from "@/lib/validation/schemas";
 
 export async function GET() {
   try {

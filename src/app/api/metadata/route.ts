@@ -4,11 +4,7 @@ import { extractMetadata } from "@/lib/metadata/extractor";
 import { isSafeUrl } from "@/lib/metadata/ssrf";
 import { rateLimited } from "@/lib/api/http";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
-import { z } from "zod";
-
-const metadataSchema = z.object({
-  url: z.string().trim().min(1, "URL is required").max(2048, "URL is too long"),
-});
+import { metadataSchema } from "@/lib/validation/schemas";
 
 const MAX_METADATA_FETCHES_PER_MINUTE = 30;
 

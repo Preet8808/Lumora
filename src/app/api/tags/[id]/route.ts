@@ -2,11 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { renameTag, deleteTag } from "@/lib/services/tags.service";
 import { handleServiceError } from "@/lib/api/http";
-import { z } from "zod";
-
-const renameSchema = z.object({
-  name: z.string().trim().min(1, "Name required").max(50, "Tag name is too long"),
-});
+import { renameTagSchema } from "@/lib/validation/schemas";
 
 export async function PATCH(
   req: NextRequest,
@@ -20,7 +16,7 @@ export async function PATCH(
 
     const { id } = await context.params;
     const body = await req.json();
-    const parsed = renameSchema.safeParse(body);
+    const parsed = renameTagSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }

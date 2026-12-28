@@ -1,18 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { getSession } from "@/lib/auth/session";
 import { createApiKey, listApiKeys } from "@/lib/services/api-keys.service";
 import { rateLimited, serverError } from "@/lib/api/http";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
-
-const createApiKeySchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Name is required")
-    .max(60, "Name must be at most 60 characters"),
-  expiresInDays: z.union([z.literal(30), z.literal(90), z.literal(365)]).nullable().optional(),
-});
+import { createApiKeySchema } from "@/lib/validation/schemas";
 
 const MAX_KEYS_PER_USER = 20;
 const MAX_CREATES_PER_HOUR = 20;

@@ -8,21 +8,21 @@
 - **Clone path:** `C:\Users\ADMIN\AppData\Local\Temp\opencode\Lumora` (baseline commit `702428a`)
 - **Stack:** Next.js 16 / React 19 / TypeScript / Tailwind v4 / Drizzle + Neon Postgres (PGlite locally)
 - **Baseline verified:** `tsc` pass, `next build` pass, `npm run lint` fails (62 errors, 38 warnings)
-- **Current branch:** `main` — PR1, PR2 and PR3 are all on `main` (PR2/PR3 merged into `fix/pr1-security`, then that branch merged into `main` as `8e56579`). From PR4 onward, commits go directly to `main` without pull requests. Repo-local git identity `Preet8808`.
+- **Current branch:** `main` — PR1, PR2, PR3 and PR4 are all on `main` (PR2/PR3 merged into `fix/pr1-security`, then that branch merged into `main` as `8e56579`). From PR4 onward, commits go directly to `main` without pull requests. Repo-local git identity `Preet8808`.
 - **Last updated:** 2026-12-28
 
 ---
 
 ## PR Progress Overview
 
-**Overall: 3 / 7 PRs completed**
+**Overall: 4 / 7 PRs completed**
 
 | PR | Scope | Status | Gate | Notes |
 |---|---|---|---|---|
 | **PR1** | Phase 1 — Critical security | ✅ **Completed** | SSRF/auth unit + API tests, manual abuse checks | 106 unit tests, 24 API security checks, 10/10 E2E pass, build/tsc pass. Lint improved 62 → 44 errors (touched files clean). **Committed** as the PR1 commit on `fix/pr1-security`. |
 | **PR2** | Phases 2 + 3 — Authorization, data integrity, DB layer & migrations | ✅ **Completed** | Migration up/down on ephemeral PG, tenant-isolation tests | 123 unit tests (7 files), 29 API security/data-integrity checks, 10/10 E2E (dev), build with zero env + tsc pass. Lint 44 → 3 errors (all PR2-touched files error-free). Decisions 2/3/5 recorded. Migration up/down verified on ephemeral PGlite (no local Postgres/Neon available). **Committed** as a separate PR2 commit on `fix/pr1-security`. |
 | **PR3** | Phase 5 — Performance, pagination, search | ✅ **Completed** | Query-count sanity, pagination correctness tests | 141 unit tests (8 files, incl. 18 new pagination/query-count/search tests), 34 API security/perf checks, 11/11 E2E (dev), build with zero env + tsc pass. Lint 3 errors (pre-existing) / 21 warnings. Migration `0001_perf_indexes` up/down verified on ephemeral PGlite. **Committed** on `fix/pr3-performance` (stacked on PR2 `fix/pr1-security`). |
-| **PR4** | Phases 4 + 6 — Metadata correctness, code quality, tests, CI | ⏳ Pending | CI green, lint 0 errors | — |
+| **PR4** | Phases 4 + 6 — Metadata correctness, code quality, tests, CI | ✅ **Completed** | CI green, lint 0 errors | 237 unit/integration tests (13 files, +96), 38 API security/hardening checks, 11/11 E2E (dev, offline metadata), build with zero env + tsc pass, lint 0 errors / 0 warnings. Migration `0002_duration_estimate` up/down verified on ephemeral PGlite. GitHub Actions CI workflow added. **Committed directly on `main`** (no PR). |
 | **PR5** | Phase 7 — Neo-brutalist tokens + shared components + shell | ⏳ Pending | Screenshot checkpoint sign-off | Needs redesign micro-decisions + token approval. |
 | **PR6** | Phase 7 — Page rollout (all routes) | ⏳ Pending | Route × theme screenshot matrix signed off | — |
 | **PR7** | Phase 8 — Docs & deploy | ⏳ Pending | Staging smoke, secret rotation done | Includes manual prod actions (see Phase 8). |
@@ -42,7 +42,8 @@
 - **Decision 5 (PR2, recommended default):** Persist GitHub `stars` + `language`: `saved_items.stars INTEGER`, `saved_items.language TEXT` (optional `extra` JSONB not added).
 - **Collection naming (PR2):** collection names are unique per user, case-insensitively (`collections_user_name_unique(user_id, lower(name))`); duplicates return `409`.
 - **Lifecycle rule (PR2):** `FINISHED ⇒ progress = 100`; setting `progress = 100` without an explicit status ⇒ `FINISHED`; lowering progress on a FINISHED item reopens it (`IN_PROGRESS` if > 0, else `WANT_TO_READ`); explicit non-FINISHED statuses are respected (e.g. `ARCHIVED` keeps progress 100).
-- **Fake durations (PR2 → PR4):** extractor still returns placeholder durations (15/10/8/5) for some types; schema/API accept `null` and Phase 4 removes the placeholders (explicitly out of PR2 scope).
+- **Durations (resolved in PR4):** unknown durations are stored as `null` (the old 15/10/8/5 placeholders are gone). Article reading-time estimates (≥100 visible words at 200 wpm, clamped 1–60 min) are stored with `saved_items.duration_is_estimate = true`, shown with an `(est.)` label, and excluded from Quick Wins until the user sets an explicit duration. Migration `0002_duration_estimate.sql` adds the column.
+- **AI service stub (PR4):** deleted `src/lib/services/ai.service.ts`; no AI provider is wired up, so README features/roadmap and `.env.example` no longer advertise AI keys or a "configured" service. Optional `GITHUB_TOKEN` (rate limits) and `METADATA_OFFLINE` (deterministic E2E) documented instead.
 
 ### Decisions tracker
 
@@ -112,11 +113,11 @@
 
 ---
 
-## Phase 4 — Metadata correctness (P1, S-M) — PR4 — ⏳ Pending
+## Phase 4 — Metadata correctness (P1, S-M) — PR4 — ✅ Completed
 
-- [ ] 1. Exact host matching (`hostname === "youtube.com" || endsWith(".youtube.com")`, same for GitHub/Reddit) — fix `domain.includes(...)` spoofs like `youtube.com.evil.com`.
-- [ ] 2. YouTube: parse video IDs from `/watch`, `/shorts/`, `/live/`, `/embed/`, `youtu.be`; GitHub: only treat `/owner/repo` routes as repos; Reddit: `old.`/`www.` variants.
-- [ ] 3. Durations: `null` when unknown (never fake 15/10/8); reading-time estimate labelled as estimate and excluded from "Quick Wins" unless known. Optional `GITHUB_TOKEN` env for API rate limits; handle 403 gracefully. *(PR2 note: extractor still emits placeholder durations 15/10/8/5; schema/API now accept `null` — remove placeholders here.)*
+- [x] 1. Exact host matching (`hostname === "youtube.com" || endsWith(".youtube.com")`, same for GitHub/Reddit) — `normalizeHostname` + `isHostOrSubdomain` + `classifyHost` in `src/lib/metadata/extractor.ts`; spoofs like `youtube.com.evil.com`, `notyoutube.com`, `github.com.evil.com` stay `other`.
+- [x] 2. YouTube: parse video IDs from `/watch?v=`, `/shorts/`, `/live/`, `/embed/`, `youtu.be` (plus `/v/`/`/e/`; reserved IDs like `videoseries` rejected); GitHub: only `/owner/repo` routes (and subpaths/issues/tree) treated as repos, reserved top-level routes like `/settings/profile` and `/topics/react` fall back to page metadata; Reddit: `reddit.com`, `www.reddit.com`, `old.reddit.com` and other subdomains classified via exact host matching.
+- [x] 3. Durations: `null` when unknown (no fake 15/10/8/5 for YouTube/GitHub/Reddit); article reading-time estimate only for ≥100 visible words, labelled `(est.)` in the UI via `durationIsEstimate`, and excluded from Quick Wins (SQL, in-memory selector, recommendation scoring) unless the user sets an explicit duration. Optional `GITHUB_TOKEN` sent as `Authorization: Bearer`; GitHub 403/429 logs rate-limit headers and degrades to deterministic repo fallback. `METADATA_OFFLINE=true` skips outbound enrichment for deterministic E2E; extension duplicate saves answer before metadata lookup.
 
 ---
 
@@ -131,14 +132,14 @@
 
 ---
 
-## Phase 6 — Code quality, tests, CI (P1/P2, M) — interleaved, PR4 — ⏳ Pending
+## Phase 6 — Code quality, tests, CI (P1/P2, M) — interleaved, PR4 — ✅ Completed
 
-- [ ] 1. Remove all `any` in services/DB layer; fix `ThemeToggle` setState-in-effect lint error; clear unused imports — **lint must reach 0 errors** (current after PR1: 44 errors, 36 warnings; PR1 touched files clean).
-- [ ] 2. Zod hardening: max lengths (title/description/note/tags), max array sizes (`itemIds` ≤100, tags ≤20), numeric validation for query params.
-- [x] 3. *(Partially done in PR1)* Vitest test setup added (`npm test`, `npm run typecheck` scripts, 106 unit tests for SSRF/safe-fetch/rate-limit/API keys/env + `scripts/test-security.mjs` API checks).
-- [ ] 3b. Remaining tests: extractor host parsing, ownership services, schemas; parameterize `BASE_URL` in E2E, mock/stub external metadata (no live GitHub/YouTube dependency), make idempotent with cleanup, guard cookie parsing. Optional Playwright smoke later.
-- [ ] 4. CI (GitHub Actions): `npm ci` → lint → `tsc` → unit/integration (ephemeral Postgres or PGlite) → build.
-- [ ] 5. Decide AI service stub: keep labelled-unimplemented boundary or delete — must not report "configured" without functioning.
+- [x] 1. Remove all `any` in services/DB layer (none remained; typed client/guards from PR2 retained); rewrote `ThemeToggle` with `useSyncExternalStore` + `resolvedTheme`; split `SearchCommandModal` into mount-on-open wrapper + `useCallback` content with stale-response guard; cleared unused imports across touched components/pages — **`npm run lint`: 0 errors / 0 warnings** (from 62/38 baseline).
+- [x] 2. Zod hardening: centralized schemas in `src/lib/validation/schemas.ts` (all routes import them): max lengths for title/description/url/note/tag/collection/API-key/name/email/password; max arrays (`itemIds` ≤100, tags ≤20, link arrays ≤100); numeric validation for `limit`/`offset`/duration/stars/progress; hex colors; `durationIsEstimate` accepted on create.
+- [x] 3. *(PR1)* Vitest test setup added (`npm test`, `npm run typecheck` scripts, 106 unit tests for SSRF/safe-fetch/rate-limit/API keys/env + `scripts/test-security.mjs` API checks).
+- [x] 3b. Remaining tests added in PR4: `extractor.test.ts` (host matching, YouTube/GitHub/Reddit parsing, reading-time estimate, `GITHUB_TOKEN`, 403/429 fallback, offline mode), `ownership.test.ts` (PGlite tenant guards + dedupe), `schemas.test.ts` (limits/array caps/numeric queries), `recommendations.test.ts` (estimate exclusion in SQL/selectors/dashboard + flag clearing), `utils.test.ts` (`formatDuration` est. suffix); `migrations.test.ts` extended for 0002. E2E: `BASE_URL` parameterized, `METADATA_OFFLINE` + deterministic fallback (no live GitHub/YouTube dependency), try/finally cleanup of created resources, guarded cookie parsing, extension duplicate pre-check. Optional Playwright smoke deferred.
+- [x] 4. CI (`.github/workflows/ci.yml`): Node 22, `npm ci` → `npm run lint` → `npm run typecheck` → `npm test` (Vitest + in-memory PGlite) → `npm run build` with no secrets/env required.
+- [x] 5. AI service stub deleted (`src/lib/services/ai.service.ts`; no imports existed). README feature/roadmap text and `.env.example` now state no provider is wired up and document optional `GITHUB_TOKEN`/`METADATA_OFFLINE` instead.
 
 ---
 
@@ -215,7 +216,7 @@ Design language from the reference pic (neo-brutalism). Same routes, features, h
 | PR1 | Phase 1 security | SSRF/auth unit+API tests, manual abuse checks | ✅ Completed |
 | PR2 | Phases 2+3 (migrations, constraints, transactions, authz) | Migration up/down on ephemeral PG, tenant-isolation tests | ✅ Completed |
 | PR3 | Phase 5 perf/pagination/search | Query-count sanity, pagination correctness tests | ✅ Completed |
-| PR4 | Phases 4+6 (metadata, lint 0, tests, CI) | CI green, lint 0 errors | ⏳ Pending |
+| PR4 | Phases 4+6 (metadata, lint 0, tests, CI) | CI green, lint 0 errors | ✅ Completed |
 | PR5 | Phase 7 tokens + shared components + shell | Screenshot sign-off (checkpoint) | ⏳ Pending |
 | PR6 | Phase 7 page rollout | Route×theme screenshot matrix signed off | ⏳ Pending |
 | PR7 | Phase 8 docs/deploy | Staging smoke, secret rotation done | ⏳ Pending |
@@ -233,7 +234,7 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
 - [x] Cross-tenant tag/collection/item linking rejected; counts user-scoped; isolation tests pass *(PR2: `tenancy.test.ts` + `test-security.mjs` §9)*
 - [x] Migrations committed; fresh DB boots from migrations alone; prod never falls back to PGlite silently *(PR2: `drizzle/0000_init.sql` + down SQL; fresh/legacy up-down-up tests on ephemeral PGlite; prod refuses to boot without `DATABASE_URL`, unreachable `DATABASE_URL` fails loudly. Real Neon migration application still pending deploy — PR7)*
 - [x] Pagination correct under tag/collection filters; limits clamped; stats/search SQL-based *(PR3: `performance.test.ts` covers tag/collection filters before LIMIT, filtered totals, limit clamps 1–100, offset=0/negative/huge, deterministic tie order, single-query `getStats`, constant query counts 5 vs 50 items across `getItems`/`getStats`/`searchItems`/dashboard, case-preserving note snippets, wildcard escaping, batch tag creation; `test-security.mjs` §10 + `test-app.mjs` step 11 verify the HTTP API)*
-- [ ] Lint 0 errors; CI green; no `error.message` leakage to clients *(PR1: no client `error.message` leakage done. PR2: lint 62 → 3 errors / 38 → 28 warnings; all PR2-touched files error-free; remaining 3 errors are pre-existing in `SearchCommandModal.tsx` + `ThemeToggle.tsx` → PR4; CI not set up yet → PR4)*
+- [x] Lint 0 errors; CI green; no `error.message` leakage to clients *(PR1: no client `error.message` leakage done. PR2: lint 62 → 3 errors / 38 → 28 warnings. PR4: lint 0 errors / 0 warnings; `ThemeToggle` + `SearchCommandModal` refactored; GitHub Actions workflow added (`.github/workflows/ci.yml`), local gate green; no secret/env needed for build)*
 - [ ] Whole app reskinned to reference pic (neo-brutalist tokens, folder-tab cards, yellow primary) in light + dark, with separate desktop and mobile layouts per Phase 7.3/7.4, same routes/features, screenshot matrix (1440/768/390px) approved *(PR5/PR6)*
 - [ ] README/env/deploy docs match reality; prod secret rotated, demo users purged *(PR1/PR2 updated README env + `.env.example` + migration workflow; final docs, prod secret rotation and demo purge in PR7)*
 
@@ -292,3 +293,28 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
   - `npm run lint`: 3 errors / 21 warnings (errors are the same pre-existing `SearchCommandModal.tsx` + `ThemeToggle.tsx` React-compiler issues; PR4 scope).
 - **Caveats / follow-ups:** no real Neon/Postgres locally — `0001_perf_indexes.sql` must run via `npm run db:migrate` before/with deploy (PR7); search uses owner-scoped parameterized `ILIKE` (no `tsvector`/`pg_trgm` index because PGlite has no `pg_trgm`; fine at personal-library scale, FTS can be revisited if search volume grows); `RemoteImage` host allowlist is manual (`src/lib/images.ts`) so new thumbnail hosts fall back to plain `<img>` until added; next/image optimization of external hosts requires outbound network at runtime; in-memory rate limiter unchanged (decision 4); no real-browser visual check of `next/image` thumbnails (dev SSR + build verified only).
 - **Merge note (2026-12-28):** PR #2 and PR #3 had been based on `fix/pr1-security` (which itself was branched from PR1's branch and merged to `main` at `e56d157`), so merging PR2/PR3 into `fix/pr1-security` left `main` without PR2/PR3. Resolved by merging `fix/pr1-security` (`7eb9d26`) into `main` as `8e56579` (tree identical to `7eb9d26`) and pushing `main`. Going forward: direct commits on `main`, no PRs.
+
+### PR4 — Phases 4 + 6 (metadata correctness, code quality, tests, CI) — ✅ Completed (2026-12-28)
+
+- Branch: `main` — committed directly (no PR, per workflow change recorded above).
+- **Metadata correctness (Phase 4):**
+  - Rewrote `src/lib/metadata/extractor.ts` with exported `normalizeHostname`, `isHostOrSubdomain`, `classifyHost`/`HostKind`, `parseYouTubeVideoId`, `parseGitHubRepo`, `estimateReadingMinutes`: exact host/subdomain matching (fixes `domain.includes(...)` spoofs like `youtube.com.evil.com`); YouTube IDs from `/watch?v=`, `/shorts/`, `/live/`, `/embed/`, `/v/`, `/e/`, `youtu.be` (reserved IDs rejected); GitHub only `/owner/repo` routes (reserved top-level routes like `/settings/profile` and `/topics/react` are page metadata, not repos); Reddit `www.`/`old.`/other subdomains matched exactly.
+  - Durations: YouTube/GitHub/Reddit always `duration: null, durationIsEstimate: false` (fake 15/10/8/5 removed); generic articles get a reading-time estimate only when visible body text (scripts/styles stripped) is ≥100 words at 200 wpm, clamped 1–60 min, with `durationIsEstimate: true`; otherwise `null`/`false`.
+  - Schema/migration `0002_duration_estimate`: `saved_items.duration_is_estimate boolean NOT NULL DEFAULT false` (`drizzle/0002_duration_estimate.sql`, idempotent `ADD COLUMN IF NOT EXISTS`, rollback `drizzle/down/0002_duration_estimate.down.sql`, snapshot + journal idx 2). `createItem` only flags estimates when duration > 0; `updateItem` with an explicit duration clears the flag. Quick Wins excludes estimates in SQL (`buildItemConditions`), `selectQuickWins`, `scoreRecommendationItems`, and `DashboardService`.
+  - UI: `formatDuration(durationMinutes, isEstimate = false)` appends `" (est.)"`; all call sites pass `item.durationIsEstimate`; Quick Save / item detail / card views display and edit estimate flag correctly.
+  - GitHub API sends optional `GITHUB_TOKEN` as `Authorization: Bearer`; 403/429 logs rate-limit headers and returns deterministic `{owner}/{repo}` fallback metadata; oEmbed failures fall back to page scrape (forced type). `METADATA_OFFLINE=true` skips outbound enrichment for deterministic dev/E2E while still running SSRF validation. Extension route checks for an existing `(user, url)` item via `getItemByUrl` before any metadata fetch.
+- **Code quality & tests (Phase 6):**
+  - Lint: `npm run lint` now **0 errors / 0 warnings** (baseline 62/38). `ThemeToggle` uses `useSyncExternalStore` + `resolvedTheme` (no setState-in-effect); `SearchCommandModal` split into mount-on-open wrapper + memoized content with request-id stale-response guard; unused imports/vars cleared in touched components/pages.
+  - Zod hardening: centralized `src/lib/validation/schemas.ts` (all route schemas refactored to import it; `notes.service.ts` re-exports `NOTE_MAX_LENGTH`). Limits include title ≤300, description ≤5000, URL ≤2048, note ≤10000, tag name ≤50 (≤20 tags per request, ≤20 tag links), collection name ≤100, API-key name ≤60, password 10–72, bulk `itemIds` ≤100, link arrays ≤100, hex colors, and integer/range checks for `duration`/`stars`/`progress`/`limit`/`offset`; numeric query params are coerced strictly and reject `abc`/`1.5`/`Infinity`.
+  - AI service stub deleted (`src/lib/services/ai.service.ts`; no imports existed). README features/roadmap and `.env.example` updated (no AI provider claimed; `GITHUB_TOKEN` + `METADATA_OFFLINE` documented).
+  - Unit/integration tests: 5 new files — `src/lib/metadata/extractor.test.ts`, `src/lib/services/ownership.test.ts`, `src/lib/services/recommendations.test.ts`, `src/lib/validation/schemas.test.ts`, `src/lib/utils.test.ts` — plus `src/lib/db/migrations.test.ts` extended for 0002 (fresh/legacy upgrade, idempotent up SQL, down/re-up cycle). Total **13 files / 237 tests pass** (was 8 / 141; +96).
+  - E2E refactor: `scripts/test-app.mjs` (11 steps) and `scripts/test-security.mjs` (now 12 sections, 38 checks) both honor `BASE_URL`, guard session cookie parsing, track created items/tags/collections/API keys and delete them in `try/finally` cleanup; deterministic `METADATA_OFFLINE` mode means no live GitHub/YouTube dependency. `test-security.mjs` adds §11 PR4 checks (oversized title/tags/bulk arrays + malformed numeric queries → 400; unknown duration null + estimate flagged; Quick Wins excludes estimate; explicit duration clears flag and qualifies).
+  - CI: `.github/workflows/ci.yml` — Ubuntu, Node 22 with npm cache, `npm ci` → `npm run lint` → `npm run typecheck` → `npm test` → `npm run build` (no secrets/env needed; tests use ephemeral PGlite).
+- **Verification:**
+  - `npm run lint`: 0 errors / 0 warnings. `npx tsc --noEmit`: pass.
+  - `npm test`: **13 files / 237 tests pass**.
+  - `npm run build`: pass with `.env.local` temporarily removed (no `AUTH_SECRET`/`DATABASE_URL`).
+  - Ephemeral PGlite migrations (`migrations.test.ts`): fresh up (0000+0001+0002) → 0002 up SQL idempotent → 0001 down (perf indexes only) → 0002 down (drops only estimate column, re-runnable) → 0000 down (no tables) → up again; legacy upgrade fixture sees `duration_is_estimate = false` on pre-existing rows and new constraints/indexes.
+  - Wiped `.data/pglite` + `npm run db:seed`: migrations + seed pass with 0002.
+  - Dev server (`METADATA_OFFLINE=true`): `node scripts/test-app.mjs` **11/11 pass**; `node scripts/test-security.mjs` **38 checks pass**; post-run demo state restored (8 items, 9 tags, 5 collections; Alice 1 item, 0 test tags). SSR route smoke: `/`, `/login` (unauth) 200; authenticated `/dashboard`, `/inbox`, `/continue`, `/favorites`, `/archive`, `/collections`, `/collections/[id]`, `/item/[id]`, `/tags`, `/settings/api-keys` all 200.
+- **Caveats / follow-ups:** real Neon/Postgres still needs `npm run db:migrate` to apply 0002 (and 0001 if not yet applied) before deploy — tracked in PR7. Reading-time estimates are a 200-wpm heuristic on visible HTML text (English-centric; capped 60 min); no headless browser/Playwright screenshot check yet (optional, and visual redesign starts in PR5).

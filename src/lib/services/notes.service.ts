@@ -3,8 +3,9 @@ import { notes, savedItems, type Note } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { ValidationError } from "./errors";
+import { NOTE_MAX_LENGTH } from "@/lib/validation/schemas";
 
-export const NOTE_MAX_LENGTH = 10_000;
+export { NOTE_MAX_LENGTH };
 
 export async function getItemNote(
   itemId: string,

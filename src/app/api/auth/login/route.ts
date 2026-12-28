@@ -4,7 +4,6 @@ import { users } from "@/lib/db/schema";
 import { createSession } from "@/lib/auth/session";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
-import { z } from "zod";
 import { rateLimited, serverError } from "@/lib/api/http";
 import {
   clearKey,
@@ -13,11 +12,7 @@ import {
   getFailureState,
   recordFailure,
 } from "@/lib/security/rate-limit";
-
-const loginSchema = z.object({
-  email: z.string().trim().max(254).email(),
-  password: z.string().min(1).max(72),
-});
+import { loginSchema } from "@/lib/validation/schemas";
 
 // Spend comparable time for unknown accounts to avoid user enumeration by timing.
 const DUMMY_PASSWORD_HASH =

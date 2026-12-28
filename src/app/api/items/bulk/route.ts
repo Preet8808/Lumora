@@ -2,18 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { bulkUpdateStatus, bulkDelete, bulkAddTag } from "@/lib/services/items.service";
 import { handleServiceError } from "@/lib/api/http";
-import { ITEM_STATUSES } from "@/lib/db/schema";
-import { z } from "zod";
-
-const bulkSchema = z.object({
-  action: z.enum(["archive", "status", "delete", "addTag"]),
-  itemIds: z
-    .array(z.string().min(1).max(100))
-    .min(1, "At least one item required")
-    .max(100, "Too many items (maximum 100 per request)"),
-  status: z.enum(ITEM_STATUSES).optional(),
-  tagId: z.string().min(1).max(100).optional(),
-});
+import { bulkSchema } from "@/lib/validation/schemas";
 
 export async function POST(req: NextRequest) {
   try {

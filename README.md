@@ -22,10 +22,10 @@ Lumora allows you to save any URL from the internet in seconds, automatically ex
 
 ### ⚡ 1. Lightning Quick Save
 - **Automatic Metadata Extraction**: Paste any link. Lumora detects the target domain and extracts:
-  - **YouTube**: Video title, channel, high-res thumbnail, duration estimation.
-  - **GitHub**: Repository name, owner, description, language, stars count.
+  - **YouTube**: Video title, channel, high-res thumbnail (duration left unknown when the source does not expose it).
+  - **GitHub**: Repository name, owner, description, language, stars count (optional `GITHUB_TOKEN` raises API rate limits; degrades gracefully when rate-limited).
   - **Reddit**: Discussion title, subreddit, author, preview thumbnail.
-  - **Articles & Websites**: OpenGraph tags, Twitter cards, meta descriptions, author, and favicons.
+  - **Articles & Websites**: OpenGraph tags, Twitter cards, meta descriptions, author, favicons, and an explicitly labelled reading-time estimate for substantial articles.
 - **SSRF Shield**: Safe URL validation blocking loopback, link-local, and private IP ranges (127.0.0.1, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, cloud metadata).
 - **Graceful Fallbacks**: If scraping is restricted, instant manual entry fields ensure you are never blocked.
 
@@ -39,7 +39,7 @@ Lumora allows you to save any URL from the internet in seconds, automatically ex
 ### 🎯 3. Workspace Dashboard
 - **Continue Consuming**: Shows items you have started (e.g. YouTube video 68% watched) with an interactive progress slider and direct "Continue" launcher.
 - **Recently Saved**: Displays newest arrivals in your inbox.
-- **Quick Wins**: Surfaces short content (under 15 minutes) for quick reading breaks.
+- **Quick Wins**: Surfaces short content with a known duration (under 15 minutes) for quick reading breaks. Reading-time estimates are excluded unless you confirm a duration.
 - **Deterministic Recommendations**: Heuristic scoring engine based on recency, matching tags, and consumption progress.
 
 ### 🔍 4. Global ⌘K / Ctrl+K Command Palette
@@ -128,7 +128,7 @@ Lumora allows you to save any URL from the internet in seconds, automatically ex
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Node.js 18+ (tested on Node v20 and v24)
+- Node.js ≥20.9 (declared in `package.json` `engines`; tested on Node 22 and 26)
 - npm or pnpm
 
 ### 1. Clone & Install
@@ -165,7 +165,7 @@ For an existing database without seeding demo data, apply migrations only:
 ```bash
 npm run db:migrate
 ```
-After editing `src/lib/db/schema.ts`, generate a new migration with `npm run db:generate`. Rollback SQL for the initial migration lives in `drizzle/down/`.
+After editing `src/lib/db/schema.ts`, generate a new migration with `npm run db:generate`. Rollback SQL for each migration lives in `drizzle/down/`.
 
 Demo Accounts:
 - **Primary Demo**: `demo@lumora.app` | Password: `password123` (Alex Chen)
@@ -181,21 +181,43 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## 🧪 Testing
 
-Run the automated end-to-end test suite:
+Run the unit & integration suite (Vitest + in-memory PGlite, no external database required):
 ```bash
-node scripts/test-app.mjs
+npm test
+npm run typecheck
+npm run lint
 ```
-The test suite validates:
+The production build must succeed without `AUTH_SECRET` or `DATABASE_URL`:
+```bash
+npm run build
+```
+
+End-to-end API checks run against a seeded server (local dev or deployed URL):
+```bash
+npm run db:seed
+METADATA_OFFLINE=true npm run dev
+# in another terminal:
+BASE_URL=http://localhost:3000 node scripts/test-app.mjs
+BASE_URL=http://localhost:3000 node scripts/test-security.mjs
+```
+Set `METADATA_OFFLINE=true` on the server to skip outbound GitHub/YouTube/Reddit/HTML enrichment and return deterministic fallback metadata; SSRF validation still runs. Both scripts clean up the items, tags, collections, and API keys they create, so repeated runs stay idempotent.
+
+`scripts/test-app.mjs` validates:
 1. Landing page rendering
 2. Authentication & JWT session cookie issuance
 3. Dashboard heuristics (Continue, Quick Wins, Recommendations)
 4. SSRF protection (loopback IP blocking)
-5. Live metadata extraction (GitHub, YouTube)
+5. Metadata extraction (GitHub; deterministic offline fallback or live enrichment)
 6. Inbox creation & status lifecycle
 7. Global ⌘K full-text search with match scoring
 8. Progress scrubber updates
-9. Browser extension API endpoint
+9. Browser extension API endpoint (duplicate-save handling)
 10. Strict multi-user tenant data isolation
+11. Pagination metadata, limit clamps, tag filters & capped search
+
+`scripts/test-security.mjs` covers security headers, seed endpoint removal, login lockout, URL/SSRF validation, extension/API-key lifecycle, demo-flag gating, tenant isolation, pagination/search, validation hardening, duration estimates, and session revocation.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci` → lint → typecheck → tests → build on every push to `main` and on pull requests.
 
 ---
 
@@ -238,7 +260,7 @@ The application is deployed and accessible globally:
 - [x] Deterministic Recommendation Service
 - [x] Browser Extension API (`/api/v1/extension/save`)
 - [ ] Official Chrome & Firefox Extension companion
-- [ ] AI Summary generation & automatic tag suggestions (via `AIService` boundary)
+- [ ] AI Summary generation & automatic tag suggestions (not implemented; no provider is wired up)
 - [ ] pgvector semantic search & "Ask My Library" RAG questions
 - [ ] Offline PWA caching & mobile share sheet target
 

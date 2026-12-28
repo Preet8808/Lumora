@@ -15,7 +15,6 @@ import {
   Globe,
   Archive,
   Check,
-  Play,
 } from "lucide-react";
 import { YoutubeIcon, GithubIcon } from "@/components/ui/Icons";
 import { RemoteImage } from "@/components/ui/RemoteImage";
@@ -56,7 +55,7 @@ export function SavedItemCard({
     }
   };
 
-  const formattedDuration = formatDuration(item.duration, item.type);
+  const formattedDuration = formatDuration(item.duration, item.durationIsEstimate);
 
   const renderThumbnailPlaceholder = () => (
     <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-zinc-900 text-zinc-600">

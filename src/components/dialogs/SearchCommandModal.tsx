@@ -1,22 +1,18 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useCallback, useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
-  X,
   MessageSquare,
   BookOpen,
   Globe,
   Star,
-  ExternalLink,
   Loader2,
-  Tag as TagIcon,
   Filter,
 } from "lucide-react";
 import { YoutubeIcon, GithubIcon } from "@/components/ui/Icons";
-import { SearchResultItem } from "@/lib/services/search.service";
-import { TagBadge } from "@/components/ui/TagBadge";
+import type { SearchResultItem } from "@/lib/services/search.service";
 import { cn } from "@/lib/utils";
 
 interface SearchCommandModalProps {
@@ -24,7 +20,16 @@ interface SearchCommandModalProps {
   onClose: () => void;
 }
 
-export function SearchCommandModal({ isOpen, onClose }: SearchCommandModalProps) {
+/**
+ * Mounts the palette only while open so every open starts from clean state
+ * (no state resets in an effect on close).
+ */
+export function SearchCommandModal(props: SearchCommandModalProps) {
+  if (!props.isOpen) return null;
+  return <SearchCommandModalContent {...props} />;
+}
+
+function SearchCommandModalContent({ onClose }: SearchCommandModalProps) {
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
@@ -33,53 +38,48 @@ export function SearchCommandModal({ isOpen, onClose }: SearchCommandModalProps)
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestIdRef = useRef(0);
   const router = useRouter();
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-      handleSearch("", typeFilter, statusFilter);
-    } else {
-      setQuery("");
-      setTypeFilter(null);
-      setStatusFilter(null);
-      setResults([]);
-      setSelectedIndex(0);
-    }
-  }, [isOpen]);
+    const timer = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, []);
 
-  const handleSearch = async (
-    searchQuery: string,
-    type?: string | null,
-    status?: string | null
-  ) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (searchQuery.trim()) params.set("q", searchQuery.trim());
-      if (type) params.set("type", type);
-      if (status) params.set("status", status);
+  const handleSearch = useCallback(
+    async (searchQuery: string, type?: string | null, status?: string | null) => {
+      const requestId = ++requestIdRef.current;
+      setLoading(true);
+      try {
+        const params = new URLSearchParams();
+        if (searchQuery.trim()) params.set("q", searchQuery.trim());
+        if (type) params.set("type", type);
+        if (status) params.set("status", status);
 
-      const res = await fetch(`/api/search?${params.toString()}`);
-      if (res.ok) {
+        const res = await fetch(`/api/search?${params.toString()}`);
+        if (!res.ok) return;
         const data = await res.json();
+        // Ignore responses from superseded requests (fast typing / filter changes).
+        if (requestId !== requestIdRef.current) return;
         setResults(data.results || []);
         setSelectedIndex(0);
+      } catch (err) {
+        console.error("Search error:", err);
+      } finally {
+        if (requestId === requestIdRef.current) {
+          setLoading(false);
+        }
       }
-    } catch (err) {
-      console.error("Search error:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    []
+  );
 
   useEffect(() => {
-    if (!isOpen) return;
     const timer = setTimeout(() => {
       handleSearch(query, typeFilter, statusFilter);
     }, 200);
     return () => clearTimeout(timer);
-  }, [query, typeFilter, statusFilter]);
+  }, [query, typeFilter, statusFilter, handleSearch]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
@@ -115,8 +115,6 @@ export function SearchCommandModal({ isOpen, onClose }: SearchCommandModalProps)
         return <Globe className="w-4 h-4 text-zinc-400" />;
     }
   };
-
-  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 md:pt-24 p-4">

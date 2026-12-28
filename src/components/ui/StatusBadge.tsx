@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, Clock, Inbox, Play, Archive, BookOpen } from "lucide-react";
+import { Check, ChevronDown, Inbox, Play, Archive, BookOpen } from "lucide-react";
 
 export type ItemStatus = "INBOX" | "WANT_TO_READ" | "IN_PROGRESS" | "FINISHED" | "ARCHIVED";
 

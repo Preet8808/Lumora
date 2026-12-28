@@ -12,9 +12,7 @@ import {
   Sparkles,
   ArrowRight,
   ExternalLink,
-  Flame,
   Bookmark,
-  CheckCircle2,
 } from "lucide-react";
 import { formatDuration, safeExternalUrl } from "@/lib/utils";
 import { RemoteImage } from "@/components/ui/RemoteImage";
@@ -134,7 +132,7 @@ export function DashboardClient({
                     <div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">
                       <span className="capitalize font-medium">{item.type}</span>
                       <span>•</span>
-                      <span>{formatDuration(item.duration, item.type) || item.domain}</span>
+                      <span>{formatDuration(item.duration, item.durationIsEstimate) || item.domain}</span>
                     </div>
                     <Link href={`/item/${item.id}`}>
                       <h3 className="text-sm font-semibold text-zinc-100 group-hover:text-indigo-300 truncate">

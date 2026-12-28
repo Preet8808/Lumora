@@ -3,16 +3,10 @@ import { getSession } from "@/lib/auth/session";
 import { extractMetadata } from "@/lib/metadata/extractor";
 import { isSafeUrl } from "@/lib/metadata/ssrf";
 import { authenticateApiKey } from "@/lib/services/api-keys.service";
-import { createItem } from "@/lib/services/items.service";
+import { createItem, getItemByUrl } from "@/lib/services/items.service";
 import { ServiceError } from "@/lib/services/errors";
 import { consumeRateLimit, getClientIp } from "@/lib/security/rate-limit";
-import { z } from "zod";
-
-const extensionSaveSchema = z.object({
-  url: z.string().trim().max(2048).url("A valid URL is required"),
-  note: z.string().max(10_000).optional(),
-  tagNames: z.array(z.string().trim().max(50)).max(20).optional(),
-});
+import { extensionSaveSchema } from "@/lib/validation/schemas";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -109,11 +103,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Extract rich metadata automatically
-    const metadata = await extractMetadata(url);
+    const normalizedUrl = safeCheck.url.toString();
 
-    // Save directly to user's Inbox. Saving the same URL twice returns the
-    // existing item (duplicate policy) instead of overwriting user edits.
+    // Saving the same URL twice returns the existing item untouched. Answer
+    // duplicates before any remote metadata lookup so repeated saves are fast
+    // and never depend on third-party APIs.
+    const existing = await getItemByUrl(userId, normalizedUrl);
+    if (existing) {
+      return jsonWithCors(
+        {
+          success: true,
+          duplicate: true,
+          message: "Already saved in Lumora",
+          item: existing,
+        },
+        200
+      );
+    }
+
+    // Extract rich metadata automatically
+    const metadata = await extractMetadata(normalizedUrl);
+
+    // Save directly to user's Inbox. createItem enforces the same duplicate
+    // policy transactionally in case of concurrent requests.
     const { item, duplicate } = await createItem({
       userId,
       url: metadata.url,
@@ -125,6 +137,7 @@ export async function POST(req: NextRequest) {
       faviconUrl: metadata.faviconUrl,
       author: metadata.author,
       duration: metadata.duration,
+      durationIsEstimate: metadata.durationIsEstimate,
       stars: metadata.stars,
       language: metadata.language,
       status: "INBOX",

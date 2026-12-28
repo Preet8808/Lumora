@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ItemWithDetails } from "@/lib/services/items.service";
 import { StatusBadge, ItemStatus } from "@/components/ui/StatusBadge";
@@ -21,7 +20,6 @@ import {
   Folder,
   Loader2,
   Save,
-  Plus,
 } from "lucide-react";
 import { formatTimeAgo, formatDuration, safeExternalUrl } from "@/lib/utils";
 import { RemoteImage } from "@/components/ui/RemoteImage";
@@ -221,7 +219,7 @@ export function ItemDetailClient({
     }
   };
 
-  const formattedDuration = formatDuration(item.duration, item.type);
+  const formattedDuration = formatDuration(item.duration, item.durationIsEstimate);
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 animate-in fade-in duration-200">

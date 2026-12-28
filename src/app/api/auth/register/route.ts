@@ -4,23 +4,10 @@ import { users } from "@/lib/db/schema";
 import { createSession } from "@/lib/auth/session";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
-import { z } from "zod";
 import { randomUUID } from "crypto";
 import { isUniqueViolation, rateLimited, serverError } from "@/lib/api/http";
 import { consumeRateLimit, getClientIp } from "@/lib/security/rate-limit";
-
-const registerSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Name must be at least 2 characters")
-    .max(80, "Name must be at most 80 characters"),
-  email: z.string().trim().max(254).email("Invalid email address"),
-  password: z
-    .string()
-    .min(10, "Password must be at least 10 characters")
-    .max(72, "Password must be at most 72 characters"),
-});
+import { registerSchema } from "@/lib/validation/schemas";
 
 const MAX_REGISTRATIONS_PER_IP = 10;
 const REGISTRATION_WINDOW_MS = 60 * 60 * 1000;

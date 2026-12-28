@@ -52,7 +52,9 @@ export const savedItems = pgTable(
     thumbnailUrl: text("thumbnail_url"),
     faviconUrl: text("favicon_url"),
     author: text("author"),
-    duration: integer("duration"), // in minutes
+    duration: integer("duration"), // in minutes; null when unknown
+    /** True when `duration` is a reading-time estimate rather than a known length. */
+    durationIsEstimate: boolean("duration_is_estimate").notNull().default(false),
     stars: integer("stars"),
     language: text("language"),
     status: text("status").$type<ItemStatus>().notNull().default("INBOX"),
