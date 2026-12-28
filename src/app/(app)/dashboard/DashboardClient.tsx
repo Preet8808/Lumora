@@ -17,6 +17,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { formatDuration, safeExternalUrl } from "@/lib/utils";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 
 interface DashboardClientProps {
   initialContinueItems: ItemWithDetails[];
@@ -119,11 +120,15 @@ export function DashboardClient({
               >
                 <div className="flex gap-4">
                   {item.thumbnailUrl && (
-                    <img
-                      src={item.thumbnailUrl}
-                      alt=""
-                      className="w-24 h-16 object-cover rounded-xl shrink-0 border border-zinc-800"
-                    />
+                    <div className="relative w-24 h-16 rounded-xl overflow-hidden shrink-0 border border-zinc-800 bg-zinc-900">
+                      <RemoteImage
+                        src={item.thumbnailUrl}
+                        alt=""
+                        fill
+                        sizes="96px"
+                        className="object-cover"
+                      />
+                    </div>
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">

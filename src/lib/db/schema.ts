@@ -1,5 +1,27 @@
-import { pgTable, text, timestamp, boolean, integer, primaryKey, index } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import {
+  pgTable,
+  text,
+  timestamp,
+  boolean,
+  integer,
+  primaryKey,
+  index,
+  uniqueIndex,
+  check,
+} from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+
+export const ITEM_STATUSES = [
+  "INBOX",
+  "WANT_TO_READ",
+  "IN_PROGRESS",
+  "FINISHED",
+  "ARCHIVED",
+] as const;
+export type ItemStatus = (typeof ITEM_STATUSES)[number];
+
+export const ITEM_TYPES = ["youtube", "github", "reddit", "article", "website"] as const;
+export type ItemType = (typeof ITEM_TYPES)[number];
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -9,7 +31,10 @@ export const users = pgTable("users", {
   image: text("image"),
   tokenVersion: integer("token_version").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
 });
 
 export const savedItems = pgTable(
@@ -23,24 +48,52 @@ export const savedItems = pgTable(
     title: text("title").notNull(),
     description: text("description"),
     domain: text("domain").notNull(),
-    type: text("type").notNull().default("website"), // 'youtube' | 'github' | 'reddit' | 'article' | 'website'
+    type: text("type").$type<ItemType>().notNull().default("website"),
     thumbnailUrl: text("thumbnail_url"),
     faviconUrl: text("favicon_url"),
     author: text("author"),
     duration: integer("duration"), // in minutes
-    status: text("status").notNull().default("INBOX"), // 'INBOX' | 'WANT_TO_READ' | 'IN_PROGRESS' | 'FINISHED' | 'ARCHIVED'
+    stars: integer("stars"),
+    language: text("language"),
+    status: text("status").$type<ItemStatus>().notNull().default("INBOX"),
     isFavorite: boolean("is_favorite").notNull().default(false),
     progress: integer("progress").notNull().default(0), // 0 to 100
     savedAt: timestamp("saved_at", { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
   },
   (table) => [
+    uniqueIndex("saved_items_user_url_unique").on(table.userId, table.url),
     index("saved_items_user_idx").on(table.userId),
     index("saved_items_status_idx").on(table.status),
     index("saved_items_saved_at_idx").on(table.savedAt),
     index("saved_items_domain_idx").on(table.domain),
     index("saved_items_type_idx").on(table.type),
     index("saved_items_user_status_idx").on(table.userId, table.status),
+    index("saved_items_user_status_saved_idx").on(
+      table.userId,
+      table.status,
+      table.savedAt.desc()
+    ),
+    index("saved_items_user_saved_idx").on(table.userId, table.savedAt.desc()),
+    check(
+      "saved_items_status_check",
+      sql`${table.status} in ('INBOX', 'WANT_TO_READ', 'IN_PROGRESS', 'FINISHED', 'ARCHIVED')`
+    ),
+    check(
+      "saved_items_type_check",
+      sql`${table.type} in ('youtube', 'github', 'reddit', 'article', 'website')`
+    ),
+    check(
+      "saved_items_progress_check",
+      sql`${table.progress} >= 0 and ${table.progress} <= 100`
+    ),
+    check(
+      "saved_items_duration_check",
+      sql`${table.duration} is null or ${table.duration} >= 0`
+    ),
   ]
 );
 
@@ -57,7 +110,7 @@ export const tags = pgTable(
   },
   (table) => [
     index("tags_user_idx").on(table.userId),
-    index("tags_user_name_idx").on(table.userId, table.name),
+    uniqueIndex("tags_user_name_unique").on(table.userId, sql`lower(${table.name})`),
   ]
 );
 
@@ -90,10 +143,14 @@ export const collections = pgTable(
     color: text("color").default("#3b82f6"),
     icon: text("icon").default("folder"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
   },
   (table) => [
     index("collections_user_idx").on(table.userId),
+    uniqueIndex("collections_user_name_unique").on(table.userId, sql`lower(${table.name})`),
   ]
 );
 
@@ -123,11 +180,12 @@ export const notes = pgTable(
       .references(() => savedItems.id, { onDelete: "cascade" }),
     content: text("content").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
   },
-  (table) => [
-    index("notes_item_idx").on(table.itemId),
-  ]
+  (table) => [uniqueIndex("notes_item_unique").on(table.itemId)]
 );
 
 export const apiKeys = pgTable(
@@ -146,6 +204,7 @@ export const apiKeys = pgTable(
   },
   (table) => [
     index("api_keys_user_idx").on(table.userId),
+    uniqueIndex("api_keys_key_hash_unique").on(table.keyHash),
   ]
 );
 

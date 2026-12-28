@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertServerEnv, getAuthSecret } from "./env";
 
 const originalSecret = process.env.AUTH_SECRET;
@@ -57,5 +57,34 @@ describe("getAuthSecret", () => {
   it("trims surrounding whitespace", () => {
     process.env.AUTH_SECRET = `  ${"a1b2c3d4".repeat(5)}  `;
     expect(getAuthSecret().length).toBe(40);
+  });
+});
+
+describe("assertServerEnv production database requirement", () => {
+  const validSecret = "0123456789abcdef".repeat(4);
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("refuses production without DATABASE_URL (no silent PGlite fallback)", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AUTH_SECRET", validSecret);
+    vi.stubEnv("DATABASE_URL", "");
+    expect(() => assertServerEnv()).toThrow(/DATABASE_URL is required in production/);
+  });
+
+  it("accepts production with AUTH_SECRET and DATABASE_URL", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AUTH_SECRET", validSecret);
+    vi.stubEnv("DATABASE_URL", "postgresql://user:pass@localhost:5432/lumora");
+    expect(() => assertServerEnv()).not.toThrow();
+  });
+
+  it("does not require DATABASE_URL outside production", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("AUTH_SECRET", validSecret);
+    vi.stubEnv("DATABASE_URL", "");
+    expect(() => assertServerEnv()).not.toThrow();
   });
 });

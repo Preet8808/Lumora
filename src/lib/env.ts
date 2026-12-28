@@ -56,8 +56,14 @@ export function getAuthSecret(): Uint8Array {
 
 /**
  * Startup assertion called from instrumentation.ts so a misconfigured server
- * refuses to boot instead of silently signing sessions with a weak key.
+ * refuses to boot instead of silently signing sessions with a weak key or,
+ * in production, silently falling back to the embedded dev database.
  */
 export function assertServerEnv(): void {
   getAuthSecret();
+  if (isProduction() && !process.env.DATABASE_URL?.trim()) {
+    throw new Error(
+      "DATABASE_URL is required in production. Refusing to start without a PostgreSQL connection."
+    );
+  }
 }

@@ -7,6 +7,8 @@ import {
   collections,
   itemCollections,
   notes,
+  type ItemStatus,
+  type ItemType,
 } from "./schema";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
@@ -81,15 +83,16 @@ export async function seedDatabase() {
     { id: randomUUID(), name: "ai", color: "#84cc16" },
   ];
 
-  for (const t of tagList) {
-    await db.insert(tags).values({
+  const now = new Date();
+  await db.insert(tags).values(
+    tagList.map((t) => ({
       id: t.id,
       userId,
       name: t.name,
       color: t.color,
-      createdAt: new Date(),
-    });
-  }
+      createdAt: now,
+    }))
+  );
 
   const getTagId = (name: string) => tagList.find((t) => t.name === name)?.id;
 
@@ -132,23 +135,42 @@ export async function seedDatabase() {
     },
   ];
 
-  for (const c of colList) {
-    await db.insert(collections).values({
+  await db.insert(collections).values(
+    colList.map((c) => ({
       id: c.id,
       userId,
       name: c.name,
       description: c.description,
       color: c.color,
       icon: c.icon,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-  }
+      createdAt: now,
+      updatedAt: now,
+    }))
+  );
 
   const getColId = (name: string) => colList.find((c) => c.name === name)?.id;
 
   // 3. Create Realistic Demo Items
-  const itemsToCreate = [
+  const itemsToCreate: Array<{
+    url: string;
+    title: string;
+    description: string;
+    domain: string;
+    type: ItemType;
+    thumbnailUrl: string;
+    faviconUrl: string;
+    author: string;
+    duration: number;
+    stars?: number;
+    language?: string;
+    status: ItemStatus;
+    isFavorite: boolean;
+    progress: number;
+    savedAt: Date;
+    tagNames: string[];
+    colNames: string[];
+    note: string | null;
+  }> = [
     {
       url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
       title: "Building a Redis Clone From Scratch in C",
@@ -177,6 +199,8 @@ export async function seedDatabase() {
       faviconUrl: "https://www.google.com/s2/favicons?domain=github.com&sz=128",
       author: "shadcn",
       duration: 12,
+      stars: 82000,
+      language: "TypeScript",
       status: "WANT_TO_READ",
       isFavorite: true,
       progress: 0,
@@ -285,6 +309,8 @@ export async function seedDatabase() {
       faviconUrl: "https://www.google.com/s2/favicons?domain=github.com&sz=128",
       author: "vercel",
       duration: 15,
+      stars: 131000,
+      language: "TypeScript",
       status: "WANT_TO_READ",
       isFavorite: false,
       progress: 0,
@@ -295,9 +321,16 @@ export async function seedDatabase() {
     },
   ];
 
+  // Build all rows first, then insert each table in one batch instead of
+  // issuing per-item / per-link / per-note queries.
+  const itemRows: Array<typeof savedItems.$inferInsert> = [];
+  const tagLinkRows: Array<{ itemId: string; tagId: string }> = [];
+  const collectionLinkRows: Array<{ itemId: string; collectionId: string }> = [];
+  const noteRows: Array<typeof notes.$inferInsert> = [];
+
   for (const itemData of itemsToCreate) {
     const itemId = randomUUID();
-    await db.insert(savedItems).values({
+    itemRows.push({
       id: itemId,
       userId,
       url: itemData.url,
@@ -309,6 +342,8 @@ export async function seedDatabase() {
       faviconUrl: itemData.faviconUrl,
       author: itemData.author,
       duration: itemData.duration,
+      stars: itemData.stars ?? null,
+      language: itemData.language ?? null,
       status: itemData.status,
       isFavorite: itemData.isFavorite,
       progress: itemData.progress,
@@ -316,25 +351,18 @@ export async function seedDatabase() {
       updatedAt: itemData.savedAt,
     });
 
-    // Link Tags
     for (const tagName of itemData.tagNames) {
       const tagId = getTagId(tagName);
-      if (tagId) {
-        await db.insert(itemTags).values({ itemId, tagId }).onConflictDoNothing();
-      }
+      if (tagId) tagLinkRows.push({ itemId, tagId });
     }
 
-    // Link Collections
     for (const colName of itemData.colNames) {
       const colId = getColId(colName);
-      if (colId) {
-        await db.insert(itemCollections).values({ itemId, collectionId: colId }).onConflictDoNothing();
-      }
+      if (colId) collectionLinkRows.push({ itemId, collectionId: colId });
     }
 
-    // Add Note if present
     if (itemData.note) {
-      await db.insert(notes).values({
+      noteRows.push({
         id: randomUUID(),
         itemId,
         content: itemData.note,
@@ -342,6 +370,19 @@ export async function seedDatabase() {
         updatedAt: itemData.savedAt,
       });
     }
+  }
+
+  if (itemRows.length > 0) {
+    await db.insert(savedItems).values(itemRows);
+  }
+  if (tagLinkRows.length > 0) {
+    await db.insert(itemTags).values(tagLinkRows).onConflictDoNothing();
+  }
+  if (collectionLinkRows.length > 0) {
+    await db.insert(itemCollections).values(collectionLinkRows).onConflictDoNothing();
+  }
+  if (noteRows.length > 0) {
+    await db.insert(notes).values(noteRows);
   }
 
   // Alice gets isolated items to prove data isolation!

@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { getUserCollections, createCollection } from "@/lib/services/collections.service";
+import { handleServiceError, serverError } from "@/lib/api/http";
 import { z } from "zod";
 
+const hexColorSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a hex value like #3b82f6");
+
 const createCollectionSchema = z.object({
-  name: z.string().min(1, "Collection name is required"),
-  description: z.string().optional(),
-  color: z.string().optional(),
-  icon: z.string().optional(),
+  name: z.string().trim().min(1, "Collection name is required").max(100, "Collection name is too long"),
+  description: z.string().max(500, "Description is too long").optional(),
+  color: hexColorSchema.optional(),
+  icon: z.string().max(50).optional(),
 });
 
 export async function GET() {
@@ -20,8 +25,7 @@ export async function GET() {
     const collections = await getUserCollections(session.id);
     return NextResponse.json({ collections });
   } catch (error) {
-    console.error("GET collections error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return serverError("GET collections error", error);
   }
 }
 
@@ -41,7 +45,6 @@ export async function POST(req: NextRequest) {
     const collection = await createCollection(session.id, parsed.data);
     return NextResponse.json({ success: true, collection }, { status: 201 });
   } catch (error) {
-    console.error("POST collection error:", error);
-    return NextResponse.json({ error: "Failed to create collection" }, { status: 500 });
+    return handleServiceError("POST collection error", error);
   }
 }

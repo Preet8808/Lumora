@@ -66,11 +66,14 @@ async function runTests() {
 
   // 6. Test Saving Item to Inbox
   console.log("6️⃣ Testing Save Item to Inbox POST /api/items...");
+  // Unique URL per run keeps step 6 at 201 on repeated runs (duplicate saves
+  // intentionally return the existing item with 200 instead).
+  const uniqueUrl = `https://github.com/facebook/react?e2e=${Date.now()}`;
   const createRes = await fetch(`${BASE_URL}/api/items`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: alexCookie },
     body: JSON.stringify({
-      url: "https://github.com/facebook/react",
+      url: uniqueUrl,
       title: "facebook/react — A declarative UI library",
       description: "The library for web and native user interfaces",
       domain: "github.com",
@@ -125,10 +128,19 @@ async function runTests() {
       tagNames: ["youtube-save"],
     }),
   });
-  assert.equal(extRes.status, 201, "Extension save must return 201");
+  // This URL is already seeded for the demo user. The duplicate-save policy
+  // returns the existing item untouched (200 + duplicate:true) instead of
+  // creating a second row or overwriting notes/tags.
+  assert.equal(extRes.status, 200, "Extension save of an existing URL must return 200");
   const extData = await extRes.json();
   assert.ok(extData.item.id);
-  console.log(`   ✅ Extension saved item: "${extData.item.title}"`);
+  assert.equal(extData.duplicate, true, "Duplicate save must be flagged");
+  assert.equal(extData.item.title, "Building a Redis Clone From Scratch in C");
+  assert.ok(
+    extData.item.notes?.some((n) => n.content.includes("Important section around 18:30")),
+    "Existing note must be preserved on duplicate save"
+  );
+  console.log(`   ✅ Extension detected duplicate and returned existing item: "${extData.item.title}"`);
 
   // 10. Test Multi-User Data Isolation
   console.log("🔟 Testing Strict Data Isolation between Alex and Alice...");
@@ -155,7 +167,77 @@ async function runTests() {
   assert.equal(breachAttemptRes.status, 404, "Alice accessing Alex's item directly must return 404 Not Found");
   console.log("   ✅ Complete Data Isolation verified: Cross-user access blocked!");
 
-  console.log("\n🎉 ALL 10 END-TO-END TESTS PASSED WITH 100% SUCCESS!");
+  // 11. Test Pagination, SQL Filters & Search Limits (PR3)
+  console.log("1️⃣1️⃣ Testing PR3 pagination, filtered pages & search limits...");
+  const page1Res = await fetch(`${BASE_URL}/api/items?limit=2&offset=0`, {
+    headers: { Cookie: alexCookie },
+  });
+  assert.equal(page1Res.status, 200);
+  const page1 = await page1Res.json();
+  assert.equal(page1.limit, 2, "limit should be echoed");
+  assert.equal(page1.offset, 0, "offset=0 must be honored");
+  assert.equal(page1.items.length, 2, "first page should have 2 items");
+  assert.ok(typeof page1.total === "number" && page1.total > 2, "total must be returned");
+  assert.ok(page1.stats && page1.stats.total === page1.total, "stats must remain present");
+
+  const page2 = await (
+    await fetch(`${BASE_URL}/api/items?limit=2&offset=2`, { headers: { Cookie: alexCookie } })
+  ).json();
+  assert.equal(page2.offset, 2);
+  assert.equal(page2.total, page1.total, "total is stable across pages");
+  const page1Ids = new Set(page1.items.map((i) => i.id));
+  assert.ok(page2.items.every((i) => !page1Ids.has(i.id)), "pages must not overlap");
+
+  const clampHigh = await (
+    await fetch(`${BASE_URL}/api/items?limit=500`, { headers: { Cookie: alexCookie } })
+  ).json();
+  assert.equal(clampHigh.limit, 100, "limit must clamp to 100");
+  const clampLow = await (
+    await fetch(`${BASE_URL}/api/items?limit=0`, { headers: { Cookie: alexCookie } })
+  ).json();
+  assert.equal(clampLow.limit, 1, "limit must clamp to 1");
+  assert.equal(clampLow.items.length, 1);
+  const negativeOffset = await fetch(`${BASE_URL}/api/items?offset=-1`, {
+    headers: { Cookie: alexCookie },
+  });
+  assert.equal(negativeOffset.status, 400, "negative offset must be rejected");
+
+  const tagId = createdItem.tags[0].id;
+  const tagPage = await (
+    await fetch(`${BASE_URL}/api/items?tagId=${encodeURIComponent(tagId)}&limit=1`, {
+      headers: { Cookie: alexCookie },
+    })
+  ).json();
+  assert.equal(tagPage.limit, 1);
+  assert.ok(tagPage.total >= 1, "tag-filtered total must include the tagged item");
+  assert.ok(
+    tagPage.items.every((i) => i.tags.some((t) => t.id === tagId)),
+    "tag filter must run before LIMIT"
+  );
+
+  const limitedSearch = await (
+    await fetch(`${BASE_URL}/api/search?q=redis&limit=1`, { headers: { Cookie: alexCookie } })
+  ).json();
+  assert.equal(limitedSearch.results.length, 1, "search limit must be honored");
+  const clampedSearch = await (
+    await fetch(`${BASE_URL}/api/search?q=redis&limit=500`, { headers: { Cookie: alexCookie } })
+  ).json();
+  assert.ok(clampedSearch.results.length <= 100, "search limit must clamp to 100");
+  const snippetSearch = await (
+    await fetch(`${BASE_URL}/api/search?q=CACHE%20EVICTION`, { headers: { Cookie: alexCookie } })
+  ).json();
+  assert.ok(snippetSearch.results.length > 0, "note search must match");
+  assert.ok(
+    snippetSearch.results[0].matchSnippet.includes("cache eviction"),
+    "note snippet must preserve original casing"
+  );
+  assert.ok(
+    !snippetSearch.results[0].matchSnippet.includes("CACHE EVICTION"),
+    "note snippet must not be lowercased"
+  );
+  console.log("   ✅ Pagination metadata, limit clamps, SQL-first tag filter and capped case-preserving search verified");
+
+  console.log("\n🎉 ALL 11 END-TO-END TESTS PASSED WITH 100% SUCCESS!");
 }
 
 runTests().catch((err) => {

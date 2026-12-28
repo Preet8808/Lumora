@@ -6,10 +6,19 @@ import { InboxClient } from "./InboxClient";
 export default async function InboxPage() {
   const session = await requireAuth();
 
-  const [items, tags] = await Promise.all([
+  const [itemsPage, tags] = await Promise.all([
     getItems({ userId: session.id, status: "INBOX", sortBy: "savedAt", sortOrder: "desc" }),
     getUserTags(session.id),
   ]);
 
-  return <InboxClient initialItems={items} availableTags={tags} />;
+  return (
+    <InboxClient
+      initialItems={itemsPage.items}
+      initialTotal={itemsPage.total}
+      initialLimit={itemsPage.limit}
+      initialOffset={itemsPage.offset}
+      query={{ status: "INBOX" }}
+      availableTags={tags}
+    />
+  );
 }

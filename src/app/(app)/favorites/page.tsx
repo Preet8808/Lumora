@@ -7,7 +7,7 @@ import { Star } from "lucide-react";
 export default async function FavoritesPage() {
   const session = await requireAuth();
 
-  const [items, tags] = await Promise.all([
+  const [itemsPage, tags] = await Promise.all([
     getItems({ userId: session.id, isFavorite: true, sortBy: "savedAt", sortOrder: "desc" }),
     getUserTags(session.id),
   ]);
@@ -25,7 +25,11 @@ export default async function FavoritesPage() {
       </div>
 
       <InboxClient
-        initialItems={items}
+        initialItems={itemsPage.items}
+        initialTotal={itemsPage.total}
+        initialLimit={itemsPage.limit}
+        initialOffset={itemsPage.offset}
+        query={{ isFavorite: true }}
         availableTags={tags}
         emptyTitle="No favorites yet"
         emptyDescription="Click the star icon on any card to pin your favorite items here for fast access."

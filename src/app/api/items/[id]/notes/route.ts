@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getItemNote, upsertItemNote } from "@/lib/services/notes.service";
+import { getItemNote, upsertItemNote, NOTE_MAX_LENGTH } from "@/lib/services/notes.service";
+import { handleServiceError, serverError } from "@/lib/api/http";
 import { z } from "zod";
 
 const noteSchema = z.object({
-  content: z.string().min(1, "Content cannot be empty"),
+  content: z
+    .string()
+    .trim()
+    .min(1, "Content cannot be empty")
+    .max(NOTE_MAX_LENGTH, "Note is too long"),
 });
 
 export async function GET(
@@ -21,8 +26,7 @@ export async function GET(
     const note = await getItemNote(id, session.id);
     return NextResponse.json({ note });
   } catch (error) {
-    console.error("GET note error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return serverError("GET note error", error);
   }
 }
 
@@ -49,7 +53,6 @@ export async function POST(
     }
     return NextResponse.json({ success: true, note });
   } catch (error) {
-    console.error("POST note error:", error);
-    return NextResponse.json({ error: "Failed to update note" }, { status: 500 });
+    return handleServiceError("POST note error", error);
   }
 }

@@ -18,6 +18,7 @@ import {
   Play,
 } from "lucide-react";
 import { YoutubeIcon, GithubIcon } from "@/components/ui/Icons";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 
 interface SavedItemCardProps {
   item: ItemWithDetails;
@@ -57,6 +58,15 @@ export function SavedItemCard({
 
   const formattedDuration = formatDuration(item.duration, item.type);
 
+  const renderThumbnailPlaceholder = () => (
+    <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-zinc-900 text-zinc-600">
+      {getTypeIcon()}
+      <span className="text-xs font-mono uppercase tracking-wider mt-2 opacity-60">
+        {item.type}
+      </span>
+    </div>
+  );
+
   if (viewMode === "list") {
     return (
       <div
@@ -80,13 +90,13 @@ export function SavedItemCard({
         {/* Thumbnail or Icon */}
         <div className="w-12 h-12 rounded-lg overflow-hidden bg-zinc-800 shrink-0 border border-zinc-800 relative flex items-center justify-center">
           {item.thumbnailUrl ? (
-            <img
+            <RemoteImage
               src={item.thumbnailUrl}
               alt=""
+              fill
+              sizes="48px"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-              onError={(e) => {
-                (e.target as HTMLElement).style.display = "none";
-              }}
+              fallback={getTypeIcon()}
             />
           ) : (
             getTypeIcon()
@@ -98,13 +108,13 @@ export function SavedItemCard({
           <div className="flex items-center gap-2 mb-1">
             <span className="flex items-center gap-1.5 text-xs text-zinc-400">
               {item.faviconUrl && (
-                <img
+                <RemoteImage
                   src={item.faviconUrl}
                   alt=""
+                  width={14}
+                  height={14}
+                  sizes="14px"
                   className="w-3.5 h-3.5 rounded-sm"
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = "none";
-                  }}
                 />
               )}
               <span>{item.domain}</span>
@@ -200,21 +210,16 @@ export function SavedItemCard({
       {/* Top Banner / Thumbnail */}
       <div className="relative aspect-video w-full overflow-hidden bg-zinc-950/80 border-b border-zinc-800/60">
         {item.thumbnailUrl ? (
-          <img
+          <RemoteImage
             src={item.thumbnailUrl}
             alt={item.title}
+            fill
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
             className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
-            onError={(e) => {
-              (e.target as HTMLElement).style.display = "none";
-            }}
+            fallback={renderThumbnailPlaceholder()}
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-zinc-900 text-zinc-600">
-            {getTypeIcon()}
-            <span className="text-xs font-mono uppercase tracking-wider mt-2 opacity-60">
-              {item.type}
-            </span>
-          </div>
+          renderThumbnailPlaceholder()
         )}
 
         {/* Top Badges Overlay */}
@@ -268,13 +273,13 @@ export function SavedItemCard({
           <div className="flex items-center gap-2 mb-2">
             <span className="flex items-center gap-1.5 text-xs text-zinc-400 font-medium">
               {item.faviconUrl && (
-                <img
+                <RemoteImage
                   src={item.faviconUrl}
                   alt=""
+                  width={14}
+                  height={14}
+                  sizes="14px"
                   className="w-3.5 h-3.5 rounded-sm"
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = "none";
-                  }}
                 />
               )}
               <span className="truncate max-w-[140px]">{item.domain}</span>

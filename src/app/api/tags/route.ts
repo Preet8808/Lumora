@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { getUserTags, createTag } from "@/lib/services/tags.service";
+import { handleServiceError, serverError } from "@/lib/api/http";
 import { z } from "zod";
 
+const hexColorSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a hex value like #6366f1");
+
 const createTagSchema = z.object({
-  name: z.string().min(1, "Tag name is required"),
-  color: z.string().optional(),
+  name: z.string().trim().min(1, "Tag name is required").max(50, "Tag name is too long"),
+  color: hexColorSchema.optional(),
 });
 
 export async function GET() {
@@ -18,8 +23,7 @@ export async function GET() {
     const tags = await getUserTags(session.id);
     return NextResponse.json({ tags });
   } catch (error) {
-    console.error("GET tags error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return serverError("GET tags error", error);
   }
 }
 
@@ -36,10 +40,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
-    const tag = await createTag(session.id, parsed.data.name, parsed.data.color);
-    return NextResponse.json({ success: true, tag }, { status: 201 });
+    const { tag, created } = await createTag(session.id, parsed.data.name, parsed.data.color);
+    return NextResponse.json(
+      { success: true, created, tag },
+      { status: created ? 201 : 200 }
+    );
   } catch (error) {
-    console.error("POST tag error:", error);
-    return NextResponse.json({ error: "Failed to create tag" }, { status: 500 });
+    return handleServiceError("POST tag error", error);
   }
 }

@@ -1,27 +1,29 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import {
-  X,
-  Link as LinkIcon,
-  Loader2,
-  Check,
-  Sparkles,
-  ExternalLink,
-  Plus,
-  Folder,
-} from "lucide-react";
+import { X, Link as LinkIcon, Loader2, Check, Sparkles } from "lucide-react";
 import { ExtractedMetadata } from "@/lib/metadata/extractor";
+import type { ItemWithDetails } from "@/lib/services/items.service";
 import { ItemStatus, StatusBadge } from "@/components/ui/StatusBadge";
 import { TagBadge } from "@/components/ui/TagBadge";
+import { RemoteImage } from "@/components/ui/RemoteImage";
 
 interface QuickSaveModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onItemSaved?: (item: any) => void;
+  onItemSaved?: (item: ItemWithDetails) => void;
 }
 
-export function QuickSaveModal({ isOpen, onClose, onItemSaved }: QuickSaveModalProps) {
+/**
+ * Mounts the form only while open so every open starts from clean state
+ * (no state resets in an effect on close).
+ */
+export function QuickSaveModal(props: QuickSaveModalProps) {
+  if (!props.isOpen) return null;
+  return <QuickSaveModalContent {...props} />;
+}
+
+function QuickSaveModalContent({ onClose, onItemSaved }: QuickSaveModalProps) {
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [metadata, setMetadata] = useState<ExtractedMetadata | null>(null);
@@ -40,24 +42,9 @@ export function QuickSaveModal({ isOpen, onClose, onItemSaved }: QuickSaveModalP
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-    } else {
-      // Reset state on close
-      setUrl("");
-      setMetadata(null);
-      setError(null);
-      setTitle("");
-      setDescription("");
-      setStatus("INBOX");
-      setIsFavorite(false);
-      setNote("");
-      setTags([]);
-      setTagInput("");
-      setSaving(false);
-      setLoading(false);
-    }
-  }, [isOpen]);
+    const timer = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, []);
 
   const handleFetchMetadata = async (targetUrl?: string) => {
     const urlToFetch = targetUrl || url;
@@ -93,7 +80,7 @@ export function QuickSaveModal({ isOpen, onClose, onItemSaved }: QuickSaveModalP
         setError(data.error);
         setTitle(new URL(normalized).hostname);
       }
-    } catch (err: any) {
+    } catch (err) {
       console.warn("Metadata error:", err);
       setError("Could not automatically fetch metadata. You can enter details manually.");
       try {
@@ -132,6 +119,8 @@ export function QuickSaveModal({ isOpen, onClose, onItemSaved }: QuickSaveModalP
         faviconUrl: metadata?.faviconUrl || null,
         author: metadata?.author || null,
         duration: metadata?.duration || null,
+        stars: metadata?.stars ?? null,
+        language: metadata?.language ?? null,
         status,
         isFavorite,
         tagNames: tags,
@@ -153,8 +142,8 @@ export function QuickSaveModal({ isOpen, onClose, onItemSaved }: QuickSaveModalP
         onItemSaved(data.item);
       }
       onClose();
-    } catch (err: any) {
-      setError(err.message || "Failed to save item");
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "Failed to save item");
       setSaving(false);
     }
   };
@@ -173,8 +162,6 @@ export function QuickSaveModal({ isOpen, onClose, onItemSaved }: QuickSaveModalP
   const removeTag = (t: string) => {
     setTags(tags.filter((item) => item !== t));
   };
-
-  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -274,11 +261,15 @@ export function QuickSaveModal({ isOpen, onClose, onItemSaved }: QuickSaveModalP
           {(metadata || title) && (
             <div className="p-3 rounded-xl bg-zinc-900/50 border border-zinc-800 flex gap-3 animate-in fade-in duration-200">
               {metadata?.thumbnailUrl && (
-                <img
-                  src={metadata.thumbnailUrl}
-                  alt=""
-                  className="w-20 h-14 object-cover rounded-lg shrink-0 border border-zinc-800"
-                />
+                <div className="relative w-20 h-14 rounded-lg overflow-hidden shrink-0 border border-zinc-800 bg-zinc-900">
+                  <RemoteImage
+                    src={metadata.thumbnailUrl}
+                    alt=""
+                    fill
+                    sizes="80px"
+                    className="object-cover"
+                  />
+                </div>
               )}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 mb-0.5">
