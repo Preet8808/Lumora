@@ -296,7 +296,7 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
 
 ### PR4 — Phases 4 + 6 (metadata correctness, code quality, tests, CI) — ✅ Completed (2026-12-28)
 
-- Branch: `main` — committed directly (no PR, per workflow change recorded above).
+- Branch: `main` — committed directly (no PR, per workflow change recorded above): `a268aea` (PR4) + `9ee7988` (lockfile sync), plus this tracker update.
 - **Metadata correctness (Phase 4):**
   - Rewrote `src/lib/metadata/extractor.ts` with exported `normalizeHostname`, `isHostOrSubdomain`, `classifyHost`/`HostKind`, `parseYouTubeVideoId`, `parseGitHubRepo`, `estimateReadingMinutes`: exact host/subdomain matching (fixes `domain.includes(...)` spoofs like `youtube.com.evil.com`); YouTube IDs from `/watch?v=`, `/shorts/`, `/live/`, `/embed/`, `/v/`, `/e/`, `youtu.be` (reserved IDs rejected); GitHub only `/owner/repo` routes (reserved top-level routes like `/settings/profile` and `/topics/react` are page metadata, not repos); Reddit `www.`/`old.`/other subdomains matched exactly.
   - Durations: YouTube/GitHub/Reddit always `duration: null, durationIsEstimate: false` (fake 15/10/8/5 removed); generic articles get a reading-time estimate only when visible body text (scripts/styles stripped) is ≥100 words at 200 wpm, clamped 1–60 min, with `durationIsEstimate: true`; otherwise `null`/`false`.
@@ -309,7 +309,7 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
   - AI service stub deleted (`src/lib/services/ai.service.ts`; no imports existed). README features/roadmap and `.env.example` updated (no AI provider claimed; `GITHUB_TOKEN` + `METADATA_OFFLINE` documented).
   - Unit/integration tests: 5 new files — `src/lib/metadata/extractor.test.ts`, `src/lib/services/ownership.test.ts`, `src/lib/services/recommendations.test.ts`, `src/lib/validation/schemas.test.ts`, `src/lib/utils.test.ts` — plus `src/lib/db/migrations.test.ts` extended for 0002 (fresh/legacy upgrade, idempotent up SQL, down/re-up cycle). Total **13 files / 237 tests pass** (was 8 / 141; +96).
   - E2E refactor: `scripts/test-app.mjs` (11 steps) and `scripts/test-security.mjs` (now 12 sections, 38 checks) both honor `BASE_URL`, guard session cookie parsing, track created items/tags/collections/API keys and delete them in `try/finally` cleanup; deterministic `METADATA_OFFLINE` mode means no live GitHub/YouTube dependency. `test-security.mjs` adds §11 PR4 checks (oversized title/tags/bulk arrays + malformed numeric queries → 400; unknown duration null + estimate flagged; Quick Wins excludes estimate; explicit duration clears flag and qualifies).
-  - CI: `.github/workflows/ci.yml` — Ubuntu, Node 22 with npm cache, `npm ci` → `npm run lint` → `npm run typecheck` → `npm test` → `npm run build` (no secrets/env needed; tests use ephemeral PGlite).
+  - CI: `.github/workflows/ci.yml` — Ubuntu, Node 22 with npm cache, `npm ci` → `npm run lint` → `npm run typecheck` → `npm test` → `npm run build` (no secrets/env needed; tests use ephemeral PGlite). First push failed at `npm ci` because the old lockfile omitted Vite/Vitest's nested `esbuild@0.28.2` platform packages under npm 10; regenerated `package-lock.json` with npm 10 (`9ee7988`), after which the workflow passed green on GitHub Actions run **52242333222** (all steps ✓, 2m3s).
 - **Verification:**
   - `npm run lint`: 0 errors / 0 warnings. `npx tsc --noEmit`: pass.
   - `npm test`: **13 files / 237 tests pass**.
