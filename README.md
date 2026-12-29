@@ -8,7 +8,7 @@
 [![Next.js 16](https://img.shields.io/badge/Framework-Next.js%2016-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org)
 
 🌐 **Live Application:** [**https://savewithlumora.vercel.app**](https://savewithlumora.vercel.app)  
-*Try it instantly without setup! Sign up for free or launch the 1-click seeded demo workspace directly from the login screen.*
+*Create a free account to start saving. Seeded demo accounts are intended for local development only (see [Getting Started](#-getting-started)); they are never seeded into or advertised in production.*
 
 ![Lumora Banner](https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&auto=format&fit=crop&q=80)
 
@@ -74,8 +74,9 @@ Lumora allows you to save any URL from the internet in seconds, automatically ex
 - Complete tenant data isolation at the database query level.
 - Session-derived user identities. A user can never access or query another user's saved items, collections, notes, or tags.
 
-### 🔌 9. Browser Extension Architecture Ready
-- Dedicated endpoint `POST /api/v1/extension/save` supporting Bearer API tokens and browser session cookies for 1-click context menu saving.
+### 🔌 9. Browser Extension API + API Keys
+- Dedicated endpoint `POST /api/v1/extension/save` supporting Bearer API tokens (`lmr_…`) or same-origin browser session cookies for 1-click context menu saving.
+- Self-service API keys at `/settings/api-keys` (shown once, stored as a SHA-256 hash + short prefix, optional 30/90/365-day expiry, revocable anytime). See [Extension API-Key Flow](#-extension-api-key-flow).
 
 ---
 
@@ -165,17 +166,45 @@ For an existing database without seeding demo data, apply migrations only:
 ```bash
 npm run db:migrate
 ```
-After editing `src/lib/db/schema.ts`, generate a new migration with `npm run db:generate`. Rollback SQL for each migration lives in `drizzle/down/`.
+After editing `src/lib/db/schema.ts`, generate a new migration with `npm run db:generate`. See [docs/RUNBOOK.md](docs/RUNBOOK.md) for the forward-only migration policy and rollback/recovery procedure.
 
-Demo Accounts:
+> ⚠️ **Local seeding only.** `npm run db:seed` creates demo accounts with well-known credentials and refuses to run when `NODE_ENV=production`. Never seed demo data into a production database.
+
+Local development demo accounts (created by `npm run db:seed`):
 - **Primary Demo**: `demo@lumora.app` | Password: `password123` (Alex Chen)
 - **Data Isolation Test**: `alice@lumora.app` | Password: `password123` (Alice Vance)
+
+The one-click demo quick-login buttons on `/login` are rendered only when running a non-production server with `ENABLE_DEMO_LOGIN="true"` set in `.env.local` (see `.env.example`). They are always disabled in production.
 
 ### 4. Run Development Server
 ```bash
 npm run dev
 ```
 Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+---
+
+## 🔌 Extension API-Key Flow
+
+The browser extension (and any script) authenticates with a per-user API key instead of sharing your session cookie.
+
+1. **Create a key:** sign in and open **Settings → API keys** (`/settings/api-keys`, also reachable from the account menu / profile sheet). Give it a name (max 60 characters) and optionally an expiry (30, 90, or 365 days; unlimited by default).
+2. **Copy it immediately:** the plaintext key is shown **once** in the one-time panel (prefix `lmr_`). Only its SHA-256 hash and a 12-character display prefix are stored, so a lost key cannot be recovered — revoke it and create a new one. A user can hold up to 20 active keys (max 20 creations/hour).
+3. **Save a link:**
+   ```bash
+   curl -X POST "https://savewithlumora.vercel.app/api/v1/extension/save" \
+     -H "Authorization: Bearer lmr_your_key_here" \
+     -H "Content-Type: application/json" \
+     -d '{"url":"https://example.com/article","note":"Read later","tagNames":["reading"]}'
+   ```
+   - `201` — new item saved to **Inbox** with auto-extracted metadata (`{ success: true, duplicate: false, item }`).
+   - `200` — URL already saved for this user; the existing item is returned **untouched** (`{ success: true, duplicate: true, item }`). Duplicate saves never overwrite curated titles, notes, tags, status, or favorites.
+   - `400` — invalid URL, blocked/unsafe URL (SSRF policy), or schema failure.
+   - `401` — missing/invalid/expired/revoked key (an `Authorization` header, when present, is the only accepted auth — it never falls back to a cookie).
+   - `429` — rate limited (60 auth attempts/min per IP, 30 saves/min per user).
+   - `OPTIONS` returns `204` with CORS headers so a browser-extension background worker can call it cross-origin.
+4. **Session-cookie use:** requests without an `Authorization` header can use a same-origin browser session cookie instead (useful for quick in-browser tests). Bearer keys are required for extension/background contexts.
+5. **Revoke:** click **Revoke** on `/settings/api-keys`; the key stops working immediately. `lastUsedAt` is updated when a key successfully authenticates.
 
 ---
 
@@ -200,7 +229,7 @@ METADATA_OFFLINE=true npm run dev
 BASE_URL=http://localhost:3000 node scripts/test-app.mjs
 BASE_URL=http://localhost:3000 node scripts/test-security.mjs
 ```
-Set `METADATA_OFFLINE=true` on the server to skip outbound GitHub/YouTube/Reddit/HTML enrichment and return deterministic fallback metadata; SSRF validation still runs. Both scripts clean up the items, tags, collections, and API keys they create, so repeated runs stay idempotent.
+Set `METADATA_OFFLINE=true` on the server to skip outbound GitHub/YouTube/Reddit/HTML enrichment and return deterministic fallback metadata; SSRF validation still runs. Both scripts clean up the items, tags, collections, and API keys they create, so repeated runs against a local seeded server stay idempotent. They create and delete data (and exercise lockout checks) — **do not run them against production**; use a local server or a disposable staging database.
 
 `scripts/test-app.mjs` validates:
 1. Landing page rendering
@@ -225,31 +254,34 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci` → lint → typecheck
 
 ### 🟢 Live Production Instance
 The application is deployed and accessible globally:
-* **Live Website:** [**https://savewithlumora.vercel.app**](https://savewithlumora.vercel.app)
-* **Frontend / Serverless Runtime:** [Vercel](https://vercel.com) (Next.js 16 App Router)
-* **Production Database:** [Neon PostgreSQL](https://neon.tech) (Serverless with built-in PgBouncer connection pooling)
-* **Instant Demo Workspaces (Clickable on Login Screen):**
-  * `demo@lumora.app` | Password: `password123` (Alex Chen — Pre-seeded library)
-  * `alice@lumora.app` | Password: `password123` (Alice Vance — Isolation testing)
+* **Live Website:** [**https://savewithlumora.vercel.app**](https://savewithlumora.vercel.app) — sign up with a real email to create your own workspace. Demo accounts are **not** available in production.
+* **Frontend / Serverless Runtime:** [Vercel](https://vercel.com) (Next.js 16 App Router, auto-deploys every push to `main`).
+* **Production Database:** [Neon PostgreSQL](https://neon.tech) (pooled connection via `DATABASE_URL`; schema upgraded in place with `npm run db:migrate` — migrations `0000`–`0002` applied 2026-12-28).
+* **Operations:** see [docs/RUNBOOK.md](docs/RUNBOOK.md) for migration order, forward-only rollback policy, secret rotation, demo-account purge SQL, and the post-deploy smoke-test checklist.
 
 ### Deploying Your Own Instance (Vercel + Neon)
 1. Create a database on [Neon](https://neon.tech).
-2. Copy your pooled connection string (`postgresql://username:password@ep-xyz-pooler.../neondb?sslmode=require`).
-3. Apply the committed migrations to your database:
-   ```bash
+2. Copy your pooled connection string (`postgresql://username:password@ep-xyz-pooler.../neondb?sslmode=require`). `postgres-js` accepts Neon URLs that include `channel_binding=require`.
+3. **Apply the committed migrations before deploying the app** (migration-first; see [docs/RUNBOOK.md](docs/RUNBOOK.md)):
+   ```powershell
    $env:DATABASE_URL="your_neon_connection_string"
    npm run db:migrate
-   # Local/dev only (refuses to run with NODE_ENV=production):
-   # npm run db:seed
    ```
+   `npm run db:migrate` is the only database setup step required in production. **Never** run `npm run db:seed` against production — it creates well-known demo accounts and refuses to run when `NODE_ENV=production`.
 4. Deploy to Vercel:
-   - Push repository to GitHub.
-   - Import project into Vercel.
-   - Configure Environment Variables:
+   - Push the repository to GitHub.
+   - Import the project into Vercel.
+   - Configure Environment Variables (Production):
      - `DATABASE_URL`: Your Neon connection string.
-     - `AUTH_SECRET`: A secure 32+ character random string (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`).
+     - `AUTH_SECRET`: A secure 32+ character random string (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). The server refuses to boot with a missing, short, placeholder, or previously leaked value.
      - `NEXT_PUBLIC_APP_URL`: Your Vercel domain (`https://savewithlumora.vercel.app`).
-   - Click **Deploy**.
+     - Optional: `GITHUB_TOKEN` (raises GitHub API rate limits for metadata extraction).
+     - Do **not** set `ENABLE_DEMO_LOGIN` or `ALLOW_DEMO_SEED` in production.
+   - Click **Deploy**. Subsequent pushes to `main` auto-deploy; GitHub Actions CI runs lint, typecheck, tests, and an env-free build on Node 22.
+5. Run the [post-deploy smoke test](docs/RUNBOOK.md#post-deploy-smoke-test): public pages return 200, `POST /api/seed` returns 404, bad logins return a generic 401 (never 500), unauthenticated APIs return 401, and `/login` contains no demo quick-login buttons.
+
+### Migrations & rollback
+Schema changes ship as ordered SQL files in `drizzle/` (`npm run db:generate` creates a new one; `npm run db:migrate` applies pending ones). Migrations are **forward-only**: never edit an applied migration in production, fix forward with a new migration, and prefer Vercel Instant Rollback for app rollbacks since migrations are additive/backward-compatible. Manual emergency down SQL lives in `drizzle/down/` (see [docs/RUNBOOK.md](docs/RUNBOOK.md) — `0000_init.down.sql` drops all tables, so restore a Neon branch/backup instead whenever possible).
 
 ---
 

@@ -8,14 +8,14 @@
 - **Clone path:** `C:\Users\ADMIN\AppData\Local\Temp\opencode\Lumora` (baseline commit `702428a`)
 - **Stack:** Next.js 16 / React 19 / TypeScript / Tailwind v4 / Drizzle + Neon Postgres (PGlite locally)
 - **Baseline verified:** `tsc` pass, `next build` pass, `npm run lint` fails (62 errors, 38 warnings)
-- **Current branch:** `main` — PR1–PR6 are all on `main` (PR2/PR3 merged into `fix/pr1-security`, then that branch merged into `main` as `8e56579`). From PR4 onward, commits go directly to `main` without pull requests. Repo-local git identity `Preet8808`. PR5a (tokens, primitives, shell, dashboard) was approved by the user on 2026-12-28; PR6 (PR5b reskin of all remaining routes) is complete. PR7 (docs & deploy hardening) is next.
+- **Current branch:** `main` — PR1–PR6 are all on `main` (PR2/PR3 merged into `fix/pr1-security`, then that branch merged into `main` as `8e56579`). From PR4 onward, commits go directly to `main` without pull requests. Repo-local git identity `Preet8808`. PR5a (tokens, primitives, shell, dashboard) was approved by the user on 2026-12-28; PR6 (PR5b reskin of all remaining routes) is complete and CI-green; PR7 docs/runbook are committed — remaining PR7 items are manual production actions (rotate `AUTH_SECRET` + Neon password, purge demo users, final live smoke of the PR6 deploy).
 - **Last updated:** 2026-12-29
 
 ---
 
 ## PR Progress Overview
 
-**Overall: 6 / 7 PRs completed (PR7 pending)**
+**Overall: 6 / 7 PRs completed (PR7 docs/runbook done — manual production rotation + demo purge pending)**
 
 | PR | Scope | Status | Gate | Notes |
 |---|---|---|---|---|
@@ -24,8 +24,8 @@
 | **PR3** | Phase 5 — Performance, pagination, search | ✅ **Completed** | Query-count sanity, pagination correctness tests | 141 unit tests (8 files, incl. 18 new pagination/query-count/search tests), 34 API security/perf checks, 11/11 E2E (dev), build with zero env + tsc pass. Lint 3 errors (pre-existing) / 21 warnings. Migration `0001_perf_indexes` up/down verified on ephemeral PGlite. **Committed** on `fix/pr3-performance` (stacked on PR2 `fix/pr1-security`). |
 | **PR4** | Phases 4 + 6 — Metadata correctness, code quality, tests, CI | ✅ **Completed** | CI green, lint 0 errors | 237 unit/integration tests (13 files, +96), 38 API security/hardening checks, 11/11 E2E (dev, offline metadata), build with zero env + tsc pass, lint 0 errors / 0 warnings. Migration `0002_duration_estimate` up/down verified on ephemeral PGlite. GitHub Actions CI workflow added. **Committed directly on `main`** (no PR). |
 | **PR5** | Phase 7 — Neo-brutalist tokens + shared components + shell | ✅ **Completed** (PR5a checkpoint approved 2026-12-28) | Screenshot checkpoint sign-off — **approved** | Tokens + primitives + shell (desktop sidebar/header, mobile top bar/profile sheet/bottom nav) + dashboard reskinned in light + dark. Dark-theme derivation, bottom-nav default and NEW window N=7 signed off. |
-| **PR6** | Phase 7 — Page rollout (all routes) | ✅ **Completed** | Route × theme screenshot matrix — **72/72 shots clean** | PR5b reskinned landing, login, inbox/wrappers (favorites/continue/archive/collection detail), item detail, collections(+detail), tags, API keys. 72 route×viewport×theme captures (12 routes × 3 viewports × light/dark) all clean; 70/70 CDP interaction checks; test-app 11/11; test-security 38 checks; lint 0/0, tsc pass, env-free build pass, 14 files / 242 tests pass. **Committed directly on `main`** (no PR). CI run recorded below. |
-| **PR7** | Phase 8 — Docs & deploy | ⏳ Pending | Staging smoke, secret rotation done | Includes manual prod actions (see Phase 8). |
+| **PR6** | Phase 7 — Page rollout (all routes) | ✅ **Completed** | Route × theme screenshot matrix — **72/72 shots clean** | PR5b reskinned landing, login, inbox/wrappers (favorites/continue/archive/collection detail), item detail, collections(+detail), tags, API keys. 72 route×viewport×theme captures (12 routes × 3 viewports × light/dark) all clean; 70/70 CDP interaction checks; test-app 11/11; test-security 38 checks; lint 0/0, tsc pass, env-free build pass, 14 files / 242 tests pass. **Committed directly on `main`** (no PR); CI run **52575534867** green. |
+| **PR7** | Phase 8 — Docs & deploy | ⚠️ **Docs & runbook complete** — manual prod actions pending (rotate `AUTH_SECRET` + Neon password, purge demo users, final live smoke of PR6 deploy) | Staging smoke, secret rotation done | README refreshed (local-only seeding, no prod demo creds, migration-first deploy, extension API-key flow), `docs/RUNBOOK.md` added (deploy order, forward-only rollback policy, secret rotation, demo purge SQL, post-deploy smoke test). Live checks: `/api/seed` 404, bad login 401, `/login` no demo buttons, unauth APIs 401; demo accounts still accept `password123` on prod until purged. **Committed directly on `main`** (no PR). |
 
 ---
 
@@ -54,7 +54,7 @@
 | 3 | Duplicate-save policy on `(user_id, url)`: reject 409 vs return existing | ✅ Decided in PR2 | Return existing item untouched (`200`, `duplicate: true`); unique index `saved_items_user_url_unique`. |
 | 4 | Rate limiting: in-memory (single instance only) vs hosted KV (Upstash) | ⏳ Open (PR1 used swappable in-memory limiter) | Hosted KV needed for serverless correctness. |
 | 5 | GitHub stars/language: add columns and persist vs drop claimed feature | ✅ Decided in PR2 | Persist (`saved_items.stars`, `saved_items.language`); extractor values now stored by create + extension routes. |
-| 6 | Demo accounts in production: remove entirely, seed only locally | ⏳ Recommended; code-side guard shipped in PR1 | Manual prod purge tracked in PR7. |
+| 6 | Demo accounts in production: remove entirely, seed only locally | ⏳ Recommended; code-side guard shipped in PR1 | PR7: purge SQL + verification steps added to `docs/RUNBOOK.md`; production still has `demo@lumora.app` / `alice@lumora.app` (live probe 2026-12-29 → 200) — manual purge pending. |
 
 ---
 
@@ -200,12 +200,12 @@ Design language from the reference pic (neo-brutalism). Same routes, features, h
 
 ---
 
-## Phase 8 — Docs & deploy (S) — PR7 — ⏳ Pending
+## Phase 8 — Docs & deploy (S) — PR7 — ⚠️ Docs & runbook complete; manual prod actions pending
 
 - [x] *(Partial in PR1)* README env setup updated (Node ≥20.9, fail-fast `AUTH_SECRET` generation) and `.env.example` contains placeholders only.
-- [ ] README: final docs for migration-based deploy, local-only seeding warning, remove prod demo credentials, extension API-key flow.
-- [ ] Deploy: staging (Vercel + Neon) smoke test, rotate prod `AUTH_SECRET` + Neon password, purge demo users, verify seed endpoint gone. — **Done early (2026-12-28):** production Neon DB migrated in place (`npm run db:migrate`, 0000–0002) and live register/login/dashboard verified; still pending: secret rotation, demo-user purge, final smoke.
-- [ ] Rollback note in runbook (migrations forward-only).
+- [x] README: final docs for migration-based deploy, local-only seeding warning, remove prod demo credentials, extension API-key flow. — **PR7:** README live-demo section no longer advertises production demo accounts; local dev demo accounts + `ENABLE_DEMO_LOGIN=true` gating documented; migration-first deploy steps and production env vars updated; new "Extension API-Key Flow" section (create key at `/settings/api-keys`, one-time `lmr_` token, `POST /api/v1/extension/save` examples + status codes, revoke); E2E scripts flagged local/staging-only; `.env.example` already consistent (placeholders only, demo flag local-only comment).
+- [x] Rollback note in runbook (migrations forward-only). — **PR7:** `docs/RUNBOOK.md` + README "Migrations & rollback" section: forward-only migrations, never edit applied SQL, Vercel Instant Rollback preferred, manual `drizzle/down/` only for emergency with backup (0000 down drops all tables), Neon branch/backup first.
+- [ ] Deploy: staging (Vercel + Neon) smoke test, rotate prod `AUTH_SECRET` + Neon password, purge demo users, verify seed endpoint gone. — **Done early (2026-12-28):** production Neon DB migrated in place (`npm run db:migrate`, 0000–0002) and live register/login/dashboard verified. **PR7 live checks (2026-12-29):** `GET /` + `/login` → 200, `POST /api/seed` → 404, missing-account login → 401, unauth `/api/auth/me` → 401, `/login` renders no demo quick-login buttons. **Still pending (manual prod actions, credentials not held locally):** rotate `AUTH_SECRET` (invalidates sessions), rotate Neon `neondb_owner` password + update Vercel `DATABASE_URL` + redeploy, purge `demo@lumora.app` / `alice@lumora.app` via runbook SQL (live probe shows both still log in with `password123`), then re-run post-deploy smoke + confirm new PR6 UI live.
 
 ---
 
@@ -219,7 +219,7 @@ Design language from the reference pic (neo-brutalism). Same routes, features, h
 | PR4 | Phases 4+6 (metadata, lint 0, tests, CI) | CI green, lint 0 errors | ✅ Completed |
 | PR5 | Phase 7 tokens + shared components + shell | Screenshot sign-off (checkpoint) | ✅ Completed (approved 2026-12-28) |
 | PR6 | Phase 7 page rollout | Route×theme screenshot matrix signed off | ✅ Completed |
-| PR7 | Phase 8 docs/deploy | Staging smoke, secret rotation done | ⏳ Pending |
+| PR7 | Phase 8 docs/deploy | Staging smoke, secret rotation done | ⚠️ Docs/runbook done; manual prod actions pending |
 
 Backend PR1–PR2 first (security before cosmetics); redesign tokens can be approved in parallel but PR5+ merge after PR4 to avoid component/service conflicts. Each PR: `npm run lint && npx tsc --noEmit && npm run build && npm test` green before merge.
 
@@ -236,7 +236,8 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
 - [x] Pagination correct under tag/collection filters; limits clamped; stats/search SQL-based *(PR3: `performance.test.ts` covers tag/collection filters before LIMIT, filtered totals, limit clamps 1–100, offset=0/negative/huge, deterministic tie order, single-query `getStats`, constant query counts 5 vs 50 items across `getItems`/`getStats`/`searchItems`/dashboard, case-preserving note snippets, wildcard escaping, batch tag creation; `test-security.mjs` §10 + `test-app.mjs` step 11 verify the HTTP API)*
 - [x] Lint 0 errors; CI green; no `error.message` leakage to clients *(PR1: no client `error.message` leakage done. PR2: lint 62 → 3 errors / 38 → 28 warnings. PR4: lint 0 errors / 0 warnings; `ThemeToggle` + `SearchCommandModal` refactored; GitHub Actions workflow added (`.github/workflows/ci.yml`), local gate green; no secret/env needed for build)*
 - [x] Whole app reskinned to reference pic (neo-brutalist tokens, folder-tab cards, yellow primary) in light + dark, with separate desktop and mobile layouts per Phase 7.3/7.4, same routes/features, screenshot matrix (1440/768/390px) approved *(PR5/PR6 — PR5a: tokens, primitives, shell + dashboard; PR6: landing, login, inbox, item detail, favorites, continue, archive, collections(+detail), tags, API keys; 72/72 route×viewport×theme shots clean + 70/70 CDP interaction checks, no route/API/data-flow changes)*
-- [ ] README/env/deploy docs match reality; prod secrets (`AUTH_SECRET`, Neon password) rotated, demo users purged *(PR1/PR2 updated README env + `.env.example` + migration workflow; final docs, prod secret rotation and demo purge in PR7)*
+- [x] README/env/deploy docs match reality *(PR1/PR2 updated README env + `.env.example` + migration workflow; PR7 final docs: README refreshed for migration-first deploy, local-only seeding warning, extension API-key flow, production demo credentials removed; `docs/RUNBOOK.md` adds deploy order, rollback policy, secret rotation, demo purge SQL and post-deploy smoke checklist)*
+- [ ] Prod secrets (`AUTH_SECRET`, Neon password) rotated; demo users purged from production *(manual production actions — runbook ready; as of 2026-12-29 live probe `demo@lumora.app` and `alice@lumora.app` still log in with `password123`, so purge + secret rotation must still be performed)*
 
 ---
 
@@ -344,6 +345,25 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
 - **Live verification:** login probe for a missing account → `401 {"error":"Invalid credentials"}` (was 500); register throwaway account → `200 {success:true,...}` + session cookie; login → 200; `/api/auth/me` → 200 with user; `/api/dashboard` → 200; throwaway account deleted (users count back to 5). No redeploy was needed.
 - **Follow-ups:** the Neon connection string was pasted into chat during diagnosis, so rotate the Neon `neondb_owner` password, update `DATABASE_URL` in Vercel env vars and redeploy (also rotate `AUTH_SECRET` in PR7). The app's Vercel `DATABASE_URL` did not need changing (postgres-js accepts `channel_binding=require`).
 
+### PR7 — Phase 8 docs & deploy hardening — ⚠️ Docs/runbook complete; manual production actions pending (2026-12-29)
+
+- Branch: `main` — docs committed directly on `main` (no PR). No application code or schema changes.
+- **README (`README.md`):**
+  - Removed production demo credentials and the "1-click seeded demo workspace" claim from the live-app banner and production section; states demo accounts are local-only, seeded only by `npm run db:seed`, never in production.
+  - Local setup: documents the two demo accounts as local-only, `ENABLE_DEMO_LOGIN="true"` gating for quick-login buttons (non-production only), and an explicit warning that `npm run db:seed` refuses to run with `NODE_ENV=production`.
+  - Deployment: migration-first order (Neon backup/branch → `npm run db:migrate` → deploy), production env vars (`DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`, optional `GITHUB_TOKEN`; never `ENABLE_DEMO_LOGIN`/`ALLOW_DEMO_SEED`), `channel_binding=require` note, post-deploy smoke list, and a "Migrations & rollback" summary.
+  - New "Extension API-Key Flow" section: create key at `/settings/api-keys`, one-time `lmr_` token (hash + 12-char prefix stored, max 20 keys, 20 creates/hour, optional 30/90/365-day expiry), `POST /api/v1/extension/save` curl example, response codes (201 new, 200 duplicate untouched, 400/401/429, 204 OPTIONS), cookie vs bearer auth rules, revocation + `lastUsedAt`.
+  - Testing section warns `test-app.mjs` / `test-security.mjs` create/delete data and must not run against production.
+- **Runbook (`docs/RUNBOOK.md`, new):** topology, migration-first deploy order, forward-only rollback policy (never edit applied migrations; Vercel Instant Rollback preferred; manual `drizzle/down/` only for emergency with backup and with the warning that `0000_init.down.sql` drops all tables), `AUTH_SECRET` rotation steps + session-invalidation impact, Neon `neondb_owner` password rotation + Vercel env update + redeploy, production demo-purge SQL (preview/delete/verify; FKs cascade) and audit query, post-deploy smoke-test commands (pages 200, `/api/seed` 404, bad login 401, unauth APIs 401, no demo buttons) plus UI walkthrough, note that E2E scripts are local/staging-only, incident notes (2026-12-28 production migration, `channel_binding=require`, in-memory rate limiter caveat).
+- **Production live verification (2026-12-29, `https://savewithlumora.vercel.app`):**
+  - `GET /` → 200; `GET /login` → 200 with "Welcome back" and **no** demo quick-login buttons (`Alex Chen` absent).
+  - `POST /api/seed` → **404** (endpoint removed).
+  - `POST /api/auth/login` with a missing account → **401** (generic `Invalid credentials`, not 500).
+  - `GET /api/auth/me` unauthenticated → **401**.
+  - ⚠️ `demo@lumora.app` / `password123` and `alice@lumora.app` / `password123` still return **200** on production — demo users exist in the Neon database and must be purged using the runbook SQL; `AUTH_SECRET` and the Neon password also still need rotating (credentials are not held in this repo/session).
+  - ⚠️ **Vercel deploy lag:** as of this writing GitHub deployments API latest Production deployment is `3daed70` (2026-12-28); no deployment was created for PR6 `6caf248` and the live landing page still serves the pre-PR6 markup (`bg-zinc-*`, no `brutal-card`). The push is on `origin/main` and GitHub Actions CI is green — a manual redeploy in the Vercel dashboard (or checking the Vercel integration/deployment status) is needed to ship PR6 to production, then re-run the smoke test.
+- **Verification:** docs-only change plus `plan.md`; no code touched (PR6 gate results above remain valid — commit `6caf248`, CI run `52575534867` green).
+
 ### PR6 — Phase 7 redesign part B (all remaining routes reskinned) — ✅ Completed (2026-12-29)
 
 - Branch: `main` — single PR6 commit directly on `main` (no PR), following PR5a approval. No route, API, handler, or data-flow changes.
@@ -367,4 +387,5 @@ Backend PR1–PR2 first (security before cosmetics); redesign tokens can be appr
   - **Interaction / open-state checks (CDP):** **70/70 pass** — fresh visitor lands on marketing page in default dark theme; reduced-motion collapses landing CTA transitions and collection-dialog animation; primary button press-state (`translate(2px, 2px)` + 1px shadow); header CTA → `/login`; login register toggle, generic invalid-credentials alert, demo quick-login → dashboard; theme toggle + `localStorage` persistence; inbox select → bulk bar count + outline, tag menu opens above bar with all 9 tags and closes via backdrop/trigger, clear selection, Select all, server-side type filter empty state, sort round-trip, list/grid view; tags focus-within opacity reveal, inline rename + Escape cancel, create-form focus + cancel, search filter + empty state, create + delete temp tag; collections 5 folder cards with sibling delete buttons, labelled create dialog + reduced-motion check, create temp collection, inline 409 duplicate error, delete temp collection, collection detail header/back pill + items; item detail data preserved, status menu 5 options with current highlighted, Save Note feedback, add/remove temp tag + cleanup, title blur autosave clean; API keys create → one-time token panel (list stores prefix/mask only), copy button → "Copied", revoke → empty state; mobile 390 inbox bulk bar + tag menu above bottom nav, tags actions opacity 1, collections 2-col grid + visible delete buttons, mobile create dialog within viewport, mobile item detail + status menu in viewport, mobile API keys; mobile landing full-width CTA. Desktop + mobile console clean across all interactions.
   - Open-state screenshots captured: login register/error, inbox bulk bar + tag menu (desktop + mobile), inbox list/filter empty, tags rename/create, collections create/duplicate (desktop + mobile), item status menu (desktop + mobile), item tag added, API keys created/empty, mobile tags/collections/item/landing.
   - Cleanup: temp tag/collection/API key removed; seed data restored (8 items, 9 tags, 5 collections, 0 API keys).
-- **Caveats / follow-ups:** tooling lives outside the repo (`C:\Users\ADMIN\AppData\Local\Temp\opencode\shots-pr6.mjs`, `interact-pr6.mjs`; PNGs + `report.json` / `interact-report.json` in `shots-pr6/`). Landing "Read Architecture" button still points at the pre-existing `https://github.com` placeholder (left unchanged to preserve handlers). `TagsClient` links `/inbox?tagId=<id>` (legacy behavior; inbox doesn't filter by `tagId` — unchanged to preserve routes/handlers). Next.js dev indicator (`nextjs-portal`) removed only for captures; absent in production. CI run ID recorded below once the push check completes.
+  - CI: run **52575534867** green (Lint, Typecheck, Unit & integration tests, Build) on commit `6caf248`.
+- **Caveats / follow-ups:** tooling lives outside the repo (`C:\Users\ADMIN\AppData\Local\Temp\opencode\shots-pr6.mjs`, `interact-pr6.mjs`; PNGs + `report.json` / `interact-report.json` in `shots-pr6/`). Landing "Read Architecture" button still points at the pre-existing `https://github.com` placeholder (left unchanged to preserve handlers). `TagsClient` links `/inbox?tagId=<id>` (legacy behavior; inbox doesn't filter by `tagId` — unchanged to preserve routes/handlers). Next.js dev indicator (`nextjs-portal`) removed only for captures; absent in production.
