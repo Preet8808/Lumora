@@ -5,7 +5,9 @@ import { ItemWithDetails } from "@/lib/services/items.service";
 import { SavedItemCard } from "@/components/items/SavedItemCard";
 import { BulkActionBar } from "@/components/items/BulkActionBar";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { PageHeader, type PageIconName } from "@/components/ui/PageHeader";
 import { ItemStatus } from "@/components/ui/StatusBadge";
+import { tagColorForName } from "@/lib/design";
 import {
   Inbox,
   LayoutGrid,
@@ -17,7 +19,6 @@ import {
   Archive,
   ChevronLeft,
   ChevronRight,
-  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DEFAULT_ITEMS_LIMIT } from "@/lib/pagination";
@@ -32,6 +33,17 @@ interface InboxQuery {
   inProgress?: boolean;
 }
 
+interface InboxHeaderConfig {
+  title: string;
+  subtitle?: string;
+  icon?: PageIconName;
+  tile?: string;
+  /** Hex accent override (collections). */
+  accent?: string;
+  backHref?: string;
+  backLabel?: string;
+}
+
 interface InboxClientProps {
   initialItems: ItemWithDetails[];
   availableTags: Array<{ id: string; name: string }>;
@@ -39,10 +51,22 @@ interface InboxClientProps {
   initialLimit?: number;
   initialOffset?: number;
   query?: InboxQuery;
+  /** Heading shown above the toolbar. Defaults to the Inbox heading. */
+  header?: InboxHeaderConfig;
   emptyTitle?: string;
   emptyDescription?: string;
   emptyIcon?: "inbox" | "star" | "play" | "archive";
 }
+
+const DEFAULT_HEADER: InboxHeaderConfig = {
+  title: "Inbox",
+  subtitle: "Process, tag, and read your recently captured links",
+  icon: "inbox",
+  tile: "bg-blue",
+};
+
+const compactSelectClass =
+  "h-9 cursor-pointer rounded-control border-2 border-border bg-surface px-2.5 text-xs font-bold text-ink shadow-brutal-xs";
 
 export function InboxClient({
   initialItems,
@@ -51,6 +75,7 @@ export function InboxClient({
   initialLimit,
   initialOffset,
   query,
+  header = DEFAULT_HEADER,
   emptyTitle,
   emptyDescription,
   emptyIcon = "inbox",
@@ -274,7 +299,7 @@ export function InboxClient({
         setItems((prev) =>
           prev.map((i) =>
             selectedIds.includes(i.id) && !i.tags.some((t) => t.id === tagId)
-              ? { ...i, tags: [...i.tags, { ...tagObj, color: "#6366f1" }] }
+              ? { ...i, tags: [...i.tags, { ...tagObj, color: tagColorForName(tagObj.name) }] }
               : i
           )
         );
@@ -286,152 +311,160 @@ export function InboxClient({
   };
 
   return (
-    <div className="space-y-6" aria-busy={isLoading}>
-      {/* Top Header & Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800/80">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
-              <Inbox className="w-4 h-4" />
-            </div>
-            <h1 className="text-xl font-bold tracking-tight text-zinc-100">Inbox</h1>
-            <span className="text-xs font-mono text-zinc-400 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800">
-              {total}
-            </span>
-            {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-500" />}
-          </div>
-          <p className="text-xs text-zinc-400 mt-1">
-            Process, tag, and read your recently captured links
-          </p>
-        </div>
-
-        {/* Filter Controls */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Select all toggle button */}
+    <div aria-busy={isLoading}>
+      <PageHeader
+        title={header.title}
+        subtitle={header.subtitle}
+        icon={header.icon}
+        tile={header.tile}
+        accent={header.accent}
+        count={total}
+        loading={isLoading}
+        backHref={header.backHref}
+        backLabel={header.backLabel}
+      >
+        {/* Filter / view toolbar */}
+        <div className="flex flex-wrap items-center gap-2">
           {items.length > 0 && (
             <button
               type="button"
               onClick={toggleSelectAll}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-850 text-xs text-zinc-300 transition-colors cursor-pointer"
+              aria-pressed={isAllSelected}
+              className={cn(
+                "btn-secondary h-9 px-3 text-xs",
+                isAllSelected && "bg-accent text-[#111] hover:bg-accent"
+              )}
             >
               {isAllSelected ? (
-                <CheckSquare className="w-3.5 h-3.5 text-indigo-400" />
+                <CheckSquare className="h-3.5 w-3.5" strokeWidth={3} />
               ) : (
-                <Square className="w-3.5 h-3.5 text-zinc-500" />
+                <Square className="h-3.5 w-3.5" strokeWidth={2.75} />
               )}
               <span>Select all</span>
             </button>
           )}
 
-          {/* Type Filter Dropdown */}
-          <select
-            value={typeFilter || ""}
-            onChange={(e) => handleTypeFilterChange(e.target.value || null)}
-            aria-label="Filter items by content type"
-            className="px-2.5 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/80 text-xs text-zinc-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
-          >
-            <option value="">All Types</option>
-            <option value="youtube">YouTube</option>
-            <option value="github">GitHub</option>
-            <option value="reddit">Reddit</option>
-            <option value="article">Articles</option>
-            <option value="website">Websites</option>
-          </select>
-
-          {/* Sort Dropdown */}
-          <select
-            value={`${sortBy}-${sortOrder}`}
-            onChange={(e) => handleSortChange(e.target.value)}
-            aria-label="Sort items by order"
-            className="px-2.5 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/80 text-xs text-zinc-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
-          >
-            <option value="savedAt-desc">Newest First</option>
-            <option value="savedAt-asc">Oldest First</option>
-            <option value="title-asc">Title (A-Z)</option>
-            <option value="progress-desc">Highest Progress</option>
-          </select>
-
-          {/* View Mode Switcher */}
-          <div className="flex items-center rounded-xl border border-zinc-800 bg-zinc-900/80 p-0.5">
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              className={cn(
-                "p-1.5 rounded-lg transition-colors cursor-pointer",
-                viewMode === "grid" ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-300"
-              )}
-              title="Grid View"
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {/* Type Filter Dropdown */}
+            <select
+              value={typeFilter || ""}
+              onChange={(e) => handleTypeFilterChange(e.target.value || null)}
+              aria-label="Filter items by content type"
+              className={compactSelectClass}
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              className={cn(
-                "p-1.5 rounded-lg transition-colors cursor-pointer",
-                viewMode === "list" ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-300"
-              )}
-              title="List View"
+              <option value="">All Types</option>
+              <option value="youtube">YouTube</option>
+              <option value="github">GitHub</option>
+              <option value="reddit">Reddit</option>
+              <option value="article">Articles</option>
+              <option value="website">Websites</option>
+            </select>
+
+            {/* Sort Dropdown */}
+            <select
+              value={`${sortBy}-${sortOrder}`}
+              onChange={(e) => handleSortChange(e.target.value)}
+              aria-label="Sort items by order"
+              className={compactSelectClass}
             >
-              <List className="w-3.5 h-3.5" />
-            </button>
+              <option value="savedAt-desc">Newest First</option>
+              <option value="savedAt-asc">Oldest First</option>
+              <option value="title-asc">Title (A-Z)</option>
+              <option value="progress-desc">Highest Progress</option>
+            </select>
+
+            {/* View Mode Switcher */}
+            <div className="flex items-center gap-1 rounded-control border-2 border-border bg-surface p-1 shadow-brutal-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                aria-label="Grid view"
+                aria-pressed={viewMode === "grid"}
+                title="Grid View"
+                className={cn(
+                  "flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] transition-colors",
+                  viewMode === "grid"
+                    ? "bg-accent text-[#111]"
+                    : "text-muted hover:bg-surface-2 hover:text-ink"
+                )}
+              >
+                <LayoutGrid className="h-4 w-4" strokeWidth={2.75} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                aria-label="List view"
+                aria-pressed={viewMode === "list"}
+                title="List View"
+                className={cn(
+                  "flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] transition-colors",
+                  viewMode === "list"
+                    ? "bg-accent text-[#111]"
+                    : "text-muted hover:bg-surface-2 hover:text-ink"
+                )}
+              >
+                <List className="h-4 w-4" strokeWidth={2.75} />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      </PageHeader>
 
       {/* Items List / Grid */}
-      {items.length === 0 && !isLoading ? (
-        <EmptyState
-          icon={
-            emptyIcon === "star"
-              ? Star
-              : emptyIcon === "play"
-              ? Play
-              : emptyIcon === "archive"
-              ? Archive
-              : Inbox
-          }
-          title={emptyTitle || "Inbox Zero"}
-          description={
-            emptyDescription ||
-            "You've processed all your saved items! Paste a new link with the 'N' key or discover items from your archives."
-          }
-        />
-      ) : viewMode === "grid" ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {items.map((item) => (
-            <SavedItemCard
-              key={item.id}
-              item={item}
-              selected={selectedIds.includes(item.id)}
-              onSelect={(sel) => handleSelectItem(item.id, sel)}
-              onStatusChange={(s) => handleStatusChange(item.id, s)}
-              onFavoriteToggle={() => handleFavoriteToggle(item.id, item.isFavorite)}
-              onProgressChange={(p) => handleProgressChange(item.id, p)}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {items.map((item) => (
-            <SavedItemCard
-              key={item.id}
-              item={item}
-              selected={selectedIds.includes(item.id)}
-              onSelect={(sel) => handleSelectItem(item.id, sel)}
-              onStatusChange={(s) => handleStatusChange(item.id, s)}
-              onFavoriteToggle={() => handleFavoriteToggle(item.id, item.isFavorite)}
-              onProgressChange={(p) => handleProgressChange(item.id, p)}
-              viewMode="list"
-            />
-          ))}
-        </div>
-      )}
+      <div className="mt-6">
+        {items.length === 0 && !isLoading ? (
+          <EmptyState
+            icon={
+              emptyIcon === "star"
+                ? Star
+                : emptyIcon === "play"
+                ? Play
+                : emptyIcon === "archive"
+                ? Archive
+                : Inbox
+            }
+            title={emptyTitle || "Inbox Zero"}
+            description={
+              emptyDescription ||
+              "You've processed all your saved items! Paste a new link with the 'N' key or discover items from your archives."
+            }
+          />
+        ) : viewMode === "grid" ? (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {items.map((item) => (
+              <SavedItemCard
+                key={item.id}
+                item={item}
+                selected={selectedIds.includes(item.id)}
+                onSelect={(sel) => handleSelectItem(item.id, sel)}
+                onStatusChange={(s) => handleStatusChange(item.id, s)}
+                onFavoriteToggle={() => handleFavoriteToggle(item.id, item.isFavorite)}
+                onProgressChange={(p) => handleProgressChange(item.id, p)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {items.map((item) => (
+              <SavedItemCard
+                key={item.id}
+                item={item}
+                selected={selectedIds.includes(item.id)}
+                onSelect={(sel) => handleSelectItem(item.id, sel)}
+                onStatusChange={(s) => handleStatusChange(item.id, s)}
+                onFavoriteToggle={() => handleFavoriteToggle(item.id, item.isFavorite)}
+                onProgressChange={(p) => handleProgressChange(item.id, p)}
+                viewMode="list"
+              />
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Pagination */}
       {total > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-zinc-800/60">
-          <p className="text-xs text-zinc-500">
+        <div className="mt-6 flex flex-col gap-3 border-t-2 border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs font-bold text-muted">
             Showing {items.length > 0 ? offset + 1 : 0}–{offset + items.length} of {total}
           </p>
           {totalPages > 1 && (
@@ -440,22 +473,22 @@ export function InboxClient({
                 type="button"
                 onClick={() => handlePageChange(currentPage - 1)}
                 disabled={currentPage <= 1 || isLoading}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/60 text-xs text-zinc-300 hover:bg-zinc-850 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                className="btn-secondary h-9 px-3 text-xs"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="h-4 w-4" strokeWidth={3} />
                 <span>Previous</span>
               </button>
-              <span className="text-xs text-zinc-400 px-1">
+              <span className="px-1 text-xs font-extrabold text-ink">
                 Page {Math.min(currentPage, totalPages)} of {totalPages}
               </span>
               <button
                 type="button"
                 onClick={() => handlePageChange(currentPage + 1)}
                 disabled={currentPage >= totalPages || isLoading}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/60 text-xs text-zinc-300 hover:bg-zinc-850 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                className="btn-secondary h-9 px-3 text-xs"
               >
                 <span>Next</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="h-4 w-4" strokeWidth={3} />
               </button>
             </div>
           )}

@@ -36,6 +36,7 @@ import {
 import { normalizeTagName } from "./tags.service";
 import { clampLimit, normalizeOffset, type PaginationMeta } from "@/lib/pagination";
 import { toLikePattern } from "@/lib/search-utils";
+import { tagColorForName } from "@/lib/design";
 
 export interface ItemWithDetails extends SavedItem {
   tags: Array<{ id: string; name: string; color: string | null }>;
@@ -782,7 +783,7 @@ async function findOrCreateTagIdsByName(
           id: randomUUID(),
           userId,
           name,
-          color: getRandomTagColor(),
+          color: tagColorForName(name),
         }))
       )
       .onConflictDoNothing()
@@ -805,19 +806,4 @@ async function findOrCreateTagIdsByName(
   return names
     .map((name) => byLowerName.get(name.toLowerCase()))
     .filter((id): id is string => Boolean(id));
-}
-
-function getRandomTagColor(): string {
-  const colors = [
-    "#6366f1", // indigo
-    "#3b82f6", // blue
-    "#06b6d4", // cyan
-    "#10b981", // emerald
-    "#84cc16", // lime
-    "#f59e0b", // amber
-    "#f97316", // orange
-    "#ec4899", // pink
-    "#8b5cf6", // purple
-  ];
-  return colors[Math.floor(Math.random() * colors.length)];
 }

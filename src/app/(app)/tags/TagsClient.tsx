@@ -1,17 +1,18 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { TagWithCount } from "@/lib/services/tags.service";
 import { Tag as TagIcon, Plus, Edit2, Trash2, Check, X, Search } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { useRouter } from "next/navigation";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { tagAccent } from "@/lib/design";
 
 interface TagsClientProps {
   initialTags: TagWithCount[];
 }
 
 export function TagsClient({ initialTags }: TagsClientProps) {
-  const router = useRouter();
   const [tags, setTags] = useState<TagWithCount[]>(initialTags);
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreating, setIsCreating] = useState(false);
@@ -79,62 +80,67 @@ export function TagsClient({ initialTags }: TagsClientProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between pb-4 border-b border-zinc-800/80">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-purple-500/10 border border-purple-500/20 text-purple-400 flex items-center justify-center">
-            <TagIcon className="w-4 h-4" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-zinc-100">Tags</h1>
-            <p className="text-xs text-zinc-400">Labels to cross-reference items across categories</p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setIsCreating(!isCreating)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>New Tag</span>
-        </button>
-      </div>
+      <PageHeader
+        title="Tags"
+        subtitle="Labels to cross-reference items across categories"
+        icon="tag"
+        tile="bg-pink"
+        count={tags.length}
+        actions={
+          <button
+            type="button"
+            onClick={() => setIsCreating(!isCreating)}
+            aria-expanded={isCreating}
+            className="btn-primary h-10 px-4 text-xs"
+          >
+            <Plus className="h-4 w-4" strokeWidth={3} />
+            <span>New Tag</span>
+          </button>
+        }
+      />
 
       {/* Filter and Create form */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-sm">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+            strokeWidth={2.75}
+          />
           <input
             type="text"
             placeholder="Search tags..."
+            aria-label="Search tags"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-zinc-900/80 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="field h-10 pl-9"
           />
         </div>
 
         {isCreating && (
-          <form onSubmit={handleCreate} className="flex items-center gap-2 animate-in fade-in">
+          <form
+            onSubmit={handleCreate}
+            className="animate-dialog flex w-full flex-wrap items-center gap-2 sm:w-auto"
+          >
             <input
               type="text"
               autoFocus
+              aria-label="New tag name"
               placeholder="Tag name (e.g. redis)"
               value={newTagName}
               onChange={(e) => setNewTagName(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="field h-10 min-w-0 flex-1 sm:w-48 sm:flex-none"
             />
-            <button
-              type="submit"
-              className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold cursor-pointer"
-            >
+            <button type="submit" className="btn-primary h-10 px-4 text-xs">
               Add
             </button>
             <button
               type="button"
               onClick={() => setIsCreating(false)}
-              className="p-1.5 text-zinc-400 hover:text-white"
+              aria-label="Cancel new tag"
+              title="Cancel"
+              className="icon-btn h-10 w-10"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" strokeWidth={3} />
             </button>
           </form>
         )}
@@ -150,79 +156,95 @@ export function TagsClient({ initialTags }: TagsClientProps) {
           onAction={() => setIsCreating(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filteredTags.map((tag) => {
             const isEditing = editingId === tag.id;
 
             return (
               <div
                 key={tag.id}
-                className="group p-3 rounded-xl border border-zinc-800 bg-zinc-900/40 hover:bg-zinc-900/80 transition-all flex items-center justify-between"
+                className="brutal-card group flex items-center justify-between gap-2 p-3"
               >
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: tag.color || "#6366f1" }}
+                    aria-hidden="true"
+                    className="h-3 w-3 shrink-0 rounded-[3px] border border-[#111]"
+                    style={{ backgroundColor: tagAccent(tag) }}
                   />
                   {isEditing ? (
-                    <div className="flex items-center gap-1">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                       <input
                         type="text"
                         value={editingName}
+                        aria-label={`Rename ${tag.name}`}
                         onChange={(e) => setEditingName(e.target.value)}
-                        className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-xs text-white"
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void handleRename(tag.id);
+                          } else if (e.key === "Escape") {
+                            setEditingId(null);
+                          }
+                        }}
+                        className="field h-8 min-w-0 flex-1 px-2 py-1 text-xs"
                         autoFocus
                       />
                       <button
                         type="button"
                         onClick={() => handleRename(tag.id)}
-                        className="p-1 text-emerald-400 hover:text-emerald-300"
+                        aria-label="Save tag name"
+                        title="Save"
+                        className="icon-btn h-8 w-8 rounded-[8px] border border-[#111] bg-accent text-[#111] shadow-none hover:bg-accent"
                       >
-                        <Check className="w-3 h-3" />
+                        <Check className="h-3.5 w-3.5" strokeWidth={3} />
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="p-1 text-zinc-400 hover:text-zinc-200"
+                        aria-label="Cancel rename"
+                        title="Cancel"
+                        className="icon-btn h-8 w-8 rounded-[8px] shadow-none"
                       >
-                        <X className="w-3 h-3" />
+                        <X className="h-3.5 w-3.5" strokeWidth={3} />
                       </button>
                     </div>
                   ) : (
-                    <span
-                      onClick={() => router.push(`/inbox?tagId=${tag.id}`)}
-                      className="text-xs font-semibold text-zinc-200 truncate cursor-pointer hover:text-indigo-400"
+                    <Link
+                      href={`/inbox?tagId=${tag.id}`}
+                      className="block min-w-0 truncate rounded-[6px] px-1 py-0.5 text-sm font-extrabold tracking-tight text-ink underline-offset-2 hover:underline"
                     >
                       #{tag.name}
-                    </span>
+                    </Link>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-[11px] font-mono text-zinc-500">
-                    {tag.itemCount} items
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="whitespace-nowrap rounded-badge border-2 border-border bg-surface px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-muted">
+                    {tag.itemCount} {tag.itemCount === 1 ? "item" : "items"}
                   </span>
 
                   {!isEditing && (
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-1 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                       <button
                         type="button"
                         onClick={() => {
                           setEditingId(tag.id);
                           setEditingName(tag.name);
                         }}
-                        className="p-1 rounded text-zinc-500 hover:text-zinc-200 transition-colors"
+                        aria-label={`Rename ${tag.name}`}
                         title="Rename"
+                        className="icon-btn h-8 w-8 rounded-[8px] shadow-none"
                       >
-                        <Edit2 className="w-3 h-3" />
+                        <Edit2 className="h-3.5 w-3.5" strokeWidth={2.75} />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDelete(tag.id)}
-                        className="p-1 rounded text-zinc-500 hover:text-red-400 transition-colors"
+                        aria-label={`Delete ${tag.name}`}
                         title="Delete"
+                        className="icon-btn h-8 w-8 rounded-[8px] shadow-none hover:border-danger hover:text-danger"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={2.75} />
                       </button>
                     </div>
                   )}

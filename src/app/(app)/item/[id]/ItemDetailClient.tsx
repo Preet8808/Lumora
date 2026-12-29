@@ -6,6 +6,7 @@ import { ItemWithDetails } from "@/lib/services/items.service";
 import { StatusBadge, ItemStatus } from "@/components/ui/StatusBadge";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { TagBadge } from "@/components/ui/TagBadge";
+import { NewBadge } from "@/components/ui/NewBadge";
 import {
   ArrowLeft,
   Star,
@@ -21,14 +22,19 @@ import {
   Loader2,
   Save,
 } from "lucide-react";
-import { formatTimeAgo, formatDuration, safeExternalUrl } from "@/lib/utils";
+import { cn, formatTimeAgo, formatDuration, safeExternalUrl } from "@/lib/utils";
 import { RemoteImage } from "@/components/ui/RemoteImage";
+import { collectionAccent, isNewItem } from "@/lib/design";
 
 interface ItemDetailClientProps {
   initialItem: ItemWithDetails;
   availableTags: Array<{ id: string; name: string; color: string | null }>;
   availableCollections: Array<{ id: string; name: string; color: string | null }>;
 }
+
+const panelClass = "brutal-card space-y-3 p-4 sm:p-5";
+const panelHeadingClass =
+  "flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-muted";
 
 export function ItemDetailClient({
   initialItem,
@@ -220,38 +226,55 @@ export function ItemDetailClient({
   };
 
   const formattedDuration = formatDuration(item.duration, item.durationIsEstimate);
+  const isNew = isNewItem(item.savedAt);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 animate-in fade-in duration-200">
+    <div className="mx-auto max-w-5xl space-y-5">
+      {/* The editable title field below is the visible heading; expose the same title as the page heading. */}
+      <h1 className="sr-only">{title || item.title}</h1>
+
       {/* Top Navigation */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <button
           type="button"
           onClick={() => router.back()}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+          className="btn-secondary h-9 self-start px-3 text-xs"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="h-4 w-4" strokeWidth={3} />
           <span>Back to items</span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Favorite Star */}
           <button
             type="button"
             onClick={handleFavoriteToggle}
-            className="p-2 rounded-xl border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            aria-label={item.isFavorite ? "Remove favorite" : "Mark as favorite"}
+            aria-pressed={item.isFavorite}
             title={item.isFavorite ? "Remove favorite" : "Mark as favorite"}
+            className={cn(
+              "icon-btn h-9 w-9",
+              item.isFavorite && "bg-accent text-[#111] hover:bg-accent"
+            )}
           >
-            <Star className={`w-4 h-4 ${item.isFavorite ? "fill-amber-400 text-amber-400" : ""}`} />
+            <Star
+              className="h-4 w-4"
+              strokeWidth={2.5}
+              fill={item.isFavorite ? "currentColor" : "none"}
+            />
           </button>
 
           {/* Mark Finished */}
           <button
             type="button"
             onClick={() => handleStatusChange("FINISHED")}
-            className="px-3 py-2 rounded-xl border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800 text-xs font-medium text-zinc-300 hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+            aria-pressed={item.status === "FINISHED"}
+            className={cn(
+              "btn-secondary h-9 px-3 text-xs",
+              item.status === "FINISHED" && "bg-success-soft hover:bg-success-soft"
+            )}
           >
-            <Check className="w-3.5 h-3.5 text-purple-400" />
+            <Check className="h-3.5 w-3.5" strokeWidth={3} />
             <span>Mark Finished</span>
           </button>
 
@@ -259,9 +282,13 @@ export function ItemDetailClient({
           <button
             type="button"
             onClick={() => handleStatusChange("ARCHIVED")}
-            className="px-3 py-2 rounded-xl border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800 text-xs font-medium text-zinc-300 hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+            aria-pressed={item.status === "ARCHIVED"}
+            className={cn(
+              "btn-secondary h-9 px-3 text-xs",
+              item.status === "ARCHIVED" && "bg-surface-2"
+            )}
           >
-            <Archive className="w-3.5 h-3.5 text-zinc-400" />
+            <Archive className="h-3.5 w-3.5" strokeWidth={2.75} />
             <span>Archive</span>
           </button>
 
@@ -270,21 +297,21 @@ export function ItemDetailClient({
             href={safeExternalUrl(item.url)}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/20 transition-all flex items-center gap-1.5 active:scale-95"
+            className="btn-primary h-9 px-3 text-xs"
           >
             <span>Open Original</span>
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="h-3.5 w-3.5" strokeWidth={2.75} />
           </a>
         </div>
       </div>
 
       {/* Main Grid: Left content, Right metadata panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column: Media & Notes */}
-        <div className="lg:col-span-2 space-y-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        {/* Left Column: Media, Details & Notes */}
+        <div className="space-y-5 lg:col-span-2">
           {/* Thumbnail / Hero */}
           {item.thumbnailUrl && (
-            <div className="relative aspect-video rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-900/40 shadow-xl">
+            <div className="relative aspect-video overflow-hidden rounded-card border-2 border-border bg-surface-2 shadow-brutal">
               <RemoteImage
                 src={item.thumbnailUrl}
                 alt=""
@@ -292,35 +319,55 @@ export function ItemDetailClient({
                 sizes="(max-width: 1024px) 100vw, 66vw"
                 className="object-cover"
               />
+              {isNew && (
+                <span className="absolute left-3 top-3">
+                  <NewBadge />
+                </span>
+              )}
             </div>
           )}
 
-          {/* Editable Title */}
-          <div className="space-y-2">
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={handleSaveDetails}
-              className="w-full text-xl md:text-2xl font-bold text-zinc-100 bg-transparent border-b border-transparent hover:border-zinc-700 focus:border-indigo-500 focus:outline-none transition-colors py-1"
-            />
+          {/* Editable Title & Description */}
+          <div className="brutal-card space-y-3 p-4 sm:p-5">
+            <div className="space-y-2.5">
+              <label htmlFor="item-title" className="sr-only">
+                Title
+              </label>
+              <input
+                id="item-title"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                onBlur={handleSaveDetails}
+                placeholder="Title"
+                className="field text-lg font-extrabold tracking-tight sm:text-xl"
+              />
 
-            {/* Editable Description */}
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              onBlur={handleSaveDetails}
-              placeholder="Add description..."
-              className="w-full text-xs text-zinc-400 bg-transparent border border-transparent hover:border-zinc-800 focus:border-indigo-500 rounded-xl p-2 focus:outline-none transition-colors resize-none leading-relaxed"
-            />
+              <label htmlFor="item-description" className="sr-only">
+                Description
+              </label>
+              <textarea
+                id="item-description"
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                onBlur={handleSaveDetails}
+                placeholder="Add description..."
+                className="field min-h-[76px] resize-none text-xs font-medium leading-relaxed"
+              />
+            </div>
+            <p className="text-[11px] font-semibold text-muted">
+              Changes save automatically when you leave a field.
+            </p>
           </div>
 
           {/* Reading/Watching Progress Section */}
-          <div className="p-4 rounded-2xl border border-zinc-800 bg-zinc-900/40 space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-zinc-300">Consumption Progress</span>
-              <span className="text-zinc-500 font-mono">Drag slider to update</span>
+          <div className={panelClass}>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold tracking-tight text-ink">
+                Consumption Progress
+              </h2>
+              <span className="text-[11px] font-semibold text-muted">Drag slider to update</span>
             </div>
             <ProgressBar
               progress={item.progress}
@@ -331,112 +378,137 @@ export function ItemDetailClient({
           </div>
 
           {/* Personal Notes Section */}
-          <div className="p-5 rounded-2xl border border-zinc-800 bg-zinc-900/40 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-indigo-400" />
-                <h3 className="text-sm font-semibold text-zinc-200">Personal Notes</h3>
-              </div>
+          <div className={panelClass}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-extrabold tracking-tight text-ink">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border-2 border-[#111] bg-pink text-[#111]">
+                  <FileText className="h-3.5 w-3.5" strokeWidth={2.75} />
+                </span>
+                <span>Personal Notes</span>
+              </h2>
               <div className="flex items-center gap-2">
                 {noteSavedNotice && (
-                  <span className="text-xs text-emerald-400 font-medium">Saved!</span>
+                  <span
+                    role="status"
+                    className="inline-flex items-center gap-1 rounded-badge border-2 border-border bg-success-soft px-2 py-1 text-[11px] font-extrabold text-ink"
+                  >
+                    <Check className="h-3 w-3" strokeWidth={3} />
+                    Saved
+                  </span>
                 )}
                 <button
                   type="button"
                   onClick={handleSaveNote}
                   disabled={savingNote}
-                  className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="btn-primary h-9 px-3 text-xs"
                 >
                   {savingNote ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2.75} />
                   ) : (
-                    <Save className="w-3 h-3" />
+                    <Save className="h-3.5 w-3.5" strokeWidth={2.75} />
                   )}
                   <span>Save Note</span>
                 </button>
               </div>
             </div>
 
+            <label htmlFor="item-note" className="sr-only">
+              Personal note
+            </label>
             <textarea
+              id="item-note"
               rows={6}
               value={noteContent}
               onChange={(e) => setNoteContent(e.target.value)}
               placeholder="Write your key takeaways, timestamp notes, or code snippets here... (Searchable in ⌘K)"
-              className="w-full p-3 rounded-xl bg-zinc-950/80 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-sans leading-relaxed"
+              className="field min-h-[140px] resize-y leading-relaxed"
             />
           </div>
         </div>
 
         {/* Right Column: Metadata Sidebar */}
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Status & Attributes Card */}
-          <div className="p-5 rounded-2xl border border-zinc-800 bg-zinc-900/40 space-y-4">
-            <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-              Attributes
-            </h4>
+          <div className={panelClass}>
+            <h2 className={panelHeadingClass}>Attributes</h2>
 
-            {/* Status */}
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-zinc-400">Status</span>
-              <StatusBadge status={item.status} onStatusChange={handleStatusChange} />
-            </div>
-
-            {/* Content Type */}
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-400">Type</span>
-              <span className="capitalize font-medium text-zinc-200">{item.type}</span>
-            </div>
-
-            {/* Estimated Duration */}
-            {formattedDuration && (
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-zinc-400 flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  <span>Duration</span>
-                </span>
-                <span className="font-medium text-zinc-200">{formattedDuration}</span>
+            <div className="space-y-3">
+              {/* Status */}
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-bold text-muted">Status</span>
+                <StatusBadge
+                  status={item.status}
+                  onStatusChange={handleStatusChange}
+                  menuAlign="right"
+                />
               </div>
-            )}
 
-            {/* Saved Date */}
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-400 flex items-center gap-1">
-                <Calendar className="w-3 h-3" />
-                <span>Saved</span>
-              </span>
-              <span className="text-zinc-400">{formatTimeAgo(item.savedAt)}</span>
-            </div>
+              {/* Content Type */}
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-bold text-muted">Type</span>
+                <span className="font-extrabold capitalize text-ink">{item.type}</span>
+              </div>
 
-            {/* Domain */}
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-400">Domain</span>
-              <span className="font-mono text-zinc-300">{item.domain}</span>
+              {/* Estimated Duration */}
+              {formattedDuration && (
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="flex items-center gap-1.5 font-bold text-muted">
+                    <Clock className="h-3.5 w-3.5" strokeWidth={2.75} />
+                    <span>Duration</span>
+                  </span>
+                  <span className="font-extrabold text-ink">{formattedDuration}</span>
+                </div>
+              )}
+
+              {/* Saved Date */}
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="flex items-center gap-1.5 font-bold text-muted">
+                  <Calendar className="h-3.5 w-3.5" strokeWidth={2.75} />
+                  <span>Saved</span>
+                </span>
+                <span className="font-extrabold text-ink">{formatTimeAgo(item.savedAt)}</span>
+              </div>
+
+              {/* Domain */}
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-bold text-muted">Domain</span>
+                <span className="max-w-[60%] truncate font-mono text-[11px] font-bold text-ink">
+                  {item.domain}
+                </span>
+              </div>
             </div>
           </div>
 
           {/* Tags Manager Card */}
-          <div className="p-5 rounded-2xl border border-zinc-800 bg-zinc-900/40 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
-                <TagIcon className="w-3.5 h-3.5" />
-                <span>Tags</span>
-              </span>
-            </div>
+          <div className={panelClass}>
+            <h2 className={panelHeadingClass}>
+              <TagIcon className="h-3.5 w-3.5" strokeWidth={2.75} />
+              <span>Tags</span>
+            </h2>
 
-            <div className="flex flex-wrap gap-1.5">
-              {item.tags.map((tag) => (
-                <TagBadge
-                  key={tag.id}
-                  name={tag.name}
-                  color={tag.color}
-                  onRemove={() => handleRemoveTag(tag.id)}
-                />
-              ))}
-            </div>
+            {item.tags.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {item.tags.map((tag) => (
+                  <TagBadge
+                    key={tag.id}
+                    name={tag.name}
+                    color={tag.color}
+                    size="md"
+                    onRemove={() => handleRemoveTag(tag.id)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs font-semibold text-muted">No tags yet. Add one below.</p>
+            )}
 
             {/* Add Tag Input */}
-            <div className="pt-2">
+            <div>
+              <label htmlFor="item-tag-input" className="sr-only">
+                Add tag
+              </label>
               <input
+                id="item-tag-input"
                 type="text"
                 placeholder="Type tag & hit Enter..."
                 value={tagInput}
@@ -447,51 +519,65 @@ export function ItemDetailClient({
                     handleAddTag(tagInput.trim());
                   }
                 }}
-                className="w-full px-3 py-1.5 rounded-xl bg-zinc-950/80 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="field text-xs"
               />
             </div>
           </div>
 
           {/* Collections Card */}
-          <div className="p-5 rounded-2xl border border-zinc-800 bg-zinc-900/40 space-y-3">
-            <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
-              <Folder className="w-3.5 h-3.5" />
+          <div className={panelClass}>
+            <h2 className={panelHeadingClass}>
+              <Folder className="h-3.5 w-3.5" strokeWidth={2.75} />
               <span>Collections</span>
-            </span>
+            </h2>
 
-            <div className="space-y-1.5">
-              {availableCollections.map((col) => {
-                const isAssigned = item.collections.some((c) => c.id === col.id);
-                return (
-                  <button
-                    key={col.id}
-                    type="button"
-                    onClick={() => handleToggleCollection(col.id)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left cursor-pointer ${
-                      isAssigned
-                        ? "bg-indigo-600/20 text-indigo-200 border border-indigo-500/30"
-                        : "bg-zinc-950/60 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
-                    }`}
-                  >
-                    <span>{col.name}</span>
-                    {isAssigned && <Check className="w-3 h-3 text-indigo-400" />}
-                  </button>
-                );
-              })}
-            </div>
+            {availableCollections.length === 0 ? (
+              <p className="text-xs font-semibold text-muted">No collections yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {availableCollections.map((col) => {
+                  const isAssigned = item.collections.some((c) => c.id === col.id);
+                  const accent = collectionAccent(col);
+                  return (
+                    <button
+                      key={col.id}
+                      type="button"
+                      onClick={() => handleToggleCollection(col.id)}
+                      aria-pressed={isAssigned}
+                      className={cn(
+                        "press flex w-full cursor-pointer items-center justify-between gap-2 rounded-control border-2 px-3 py-2 text-left text-xs font-extrabold transition-colors",
+                        isAssigned
+                          ? "border-border bg-accent text-[#111] shadow-brutal-xs"
+                          : "border-border/30 bg-surface text-muted hover:border-border hover:bg-surface-2 hover:text-ink"
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="h-3 w-3 shrink-0 rounded-[3px] border border-[#111]"
+                          style={{ backgroundColor: accent }}
+                        />
+                        <span className="truncate">{col.name}</span>
+                      </span>
+                      {isAssigned && (
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[#111]" strokeWidth={3} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Danger Zone: Delete Item */}
-          <div className="pt-4">
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="w-full py-2 rounded-xl border border-red-500/20 text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete Saved Item</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="press flex w-full cursor-pointer items-center justify-center gap-2 rounded-control border-2 border-border bg-surface px-3 py-2.5 text-xs font-extrabold text-ink shadow-brutal-xs transition-colors hover:border-danger hover:text-danger"
+          >
+            <Trash2 className="h-3.5 w-3.5" strokeWidth={2.75} />
+            <span>Delete Saved Item</span>
+          </button>
         </div>
       </div>
     </div>

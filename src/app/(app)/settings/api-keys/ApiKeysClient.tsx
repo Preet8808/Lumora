@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Check, Copy, KeyRound, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export interface ApiKeyView {
   id: string;
@@ -23,11 +24,11 @@ function formatDate(value: string | null): string {
   });
 }
 
-function keyStatus(key: ApiKeyView): { label: string; className: string } {
+function keyStatus(key: ApiKeyView): { label: string; className: string; dot: string } {
   if (key.expiresAt && new Date(key.expiresAt).getTime() <= Date.now()) {
-    return { label: "Expired", className: "text-zinc-400 border-zinc-700 bg-zinc-800/60" };
+    return { label: "Expired", className: "bg-surface-2 text-muted", dot: "bg-gray" };
   }
-  return { label: "Active", className: "text-emerald-300 border-emerald-500/30 bg-emerald-500/10" };
+  return { label: "Active", className: "bg-success-soft text-ink", dot: "bg-success" };
 }
 
 export function ApiKeysClient({ initialKeys }: { initialKeys: ApiKeyView[] }) {
@@ -98,21 +99,28 @@ export function ApiKeysClient({ initialKeys }: { initialKeys: ApiKeyView[] }) {
   return (
     <div className="space-y-5">
       {newToken && (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
-            <TriangleAlert className="w-4 h-4" />
-            Copy this key now — it will not be shown again.
+        <div
+          role="status"
+          className="animate-dialog rounded-card border-2 border-[#111] bg-accent p-4 text-[#111] shadow-brutal"
+        >
+          <div className="flex items-center gap-2 text-xs font-extrabold">
+            <TriangleAlert className="h-4 w-4 shrink-0" strokeWidth={2.75} />
+            <span>Copy this key now — it will not be shown again.</span>
           </div>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 min-w-0 break-all rounded-xl border border-zinc-700 bg-zinc-950/80 px-3 py-2 text-xs font-mono text-zinc-100">
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <code className="min-w-0 flex-1 break-all rounded-control border-2 border-[#111] bg-[#FFFEF8] px-3 py-2 font-mono text-xs font-bold text-[#111]">
               {newToken}
             </code>
             <button
               type="button"
               onClick={handleCopy}
-              className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors cursor-pointer"
+              className="press inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border-2 border-[#111] bg-[#111] px-4 text-xs font-extrabold text-[#FFFEF8] shadow-[3px_3px_0_0_#111]"
             >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? (
+                <Check className="h-3.5 w-3.5" strokeWidth={3} />
+              ) : (
+                <Copy className="h-3.5 w-3.5" strokeWidth={2.75} />
+              )}
               <span>{copied ? "Copied" : "Copy"}</span>
             </button>
           </div>
@@ -120,33 +128,43 @@ export function ApiKeysClient({ initialKeys }: { initialKeys: ApiKeyView[] }) {
       )}
 
       {error && (
-        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-300">
+        <div
+          role="alert"
+          className="rounded-control border-2 border-danger bg-danger/10 px-3 py-2 text-xs font-bold text-danger"
+        >
           {error}
         </div>
       )}
 
-      <form
-        onSubmit={handleCreate}
-        className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4 space-y-3"
-      >
-        <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-          <Plus className="w-4 h-4 text-indigo-400" />
-          Create a new key
-        </div>
-        <div className="flex flex-col sm:flex-row gap-2.5">
+      <form onSubmit={handleCreate} className="brutal-card space-y-3 p-4 sm:p-5">
+        <h2 className="flex items-center gap-2 text-sm font-extrabold tracking-tight text-ink">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border-2 border-[#111] bg-accent text-[#111]">
+            <Plus className="h-4 w-4" strokeWidth={3} />
+          </span>
+          <span>Create a new key</span>
+        </h2>
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <label htmlFor="api-key-name" className="sr-only">
+            Key name
+          </label>
           <input
+            id="api-key-name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={60}
             required
             placeholder="Key name (e.g. Chrome extension)"
-            className="flex-1 px-3 py-2 rounded-xl bg-zinc-950/80 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="field min-w-0 flex-1"
           />
+          <label htmlFor="api-key-expiry" className="sr-only">
+            Expiration
+          </label>
           <select
+            id="api-key-expiry"
             value={expires}
             onChange={(e) => setExpires(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-zinc-950/80 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="field w-full cursor-pointer sm:w-auto"
           >
             <option value="30">Expires in 30 days</option>
             <option value="90">Expires in 90 days</option>
@@ -156,62 +174,86 @@ export function ApiKeysClient({ initialKeys }: { initialKeys: ApiKeyView[] }) {
           <button
             type="submit"
             disabled={creating || !name.trim()}
-            className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+            className="btn-primary h-[42px] px-4 text-xs"
           >
-            {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
+            {creating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2.75} />
+            ) : (
+              <KeyRound className="h-3.5 w-3.5" strokeWidth={2.75} />
+            )}
             <span>Create key</span>
           </button>
         </div>
-        <p className="text-[11px] text-zinc-500">
+        <p className="text-[11px] font-semibold leading-relaxed text-muted">
           Keys are save-only: they can only add links to your inbox via{" "}
-          <code className="text-zinc-400">POST /api/v1/extension/save</code> with an{" "}
-          <code className="text-zinc-400">Authorization: Bearer &lt;key&gt;</code> header.
-          The full key is shown once and stored only as a hash.
+          <code className="rounded-[4px] border border-border bg-surface-2 px-1 py-0.5 font-mono text-[10px] font-bold text-ink">
+            POST /api/v1/extension/save
+          </code>{" "}
+          with an{" "}
+          <code className="rounded-[4px] border border-border bg-surface-2 px-1 py-0.5 font-mono text-[10px] font-bold text-ink">
+            Authorization: Bearer &lt;key&gt;
+          </code>{" "}
+          header. The full key is shown once and stored only as a hash.
         </p>
       </form>
 
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 overflow-hidden">
-        <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-zinc-100">Your keys</h2>
-          <span className="text-[11px] text-zinc-500">{keys.length} total</span>
+      <div className="brutal-card overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b-2 border-border px-4 py-3">
+          <h2 className="text-sm font-extrabold tracking-tight text-ink">Your keys</h2>
+          <span className="rounded-badge border-2 border-border bg-surface px-2 py-0.5 text-[10px] font-extrabold tabular-nums text-muted">
+            {keys.length} total
+          </span>
         </div>
 
         {keys.length === 0 ? (
-          <div className="p-6 text-center text-xs text-zinc-500">
+          <div className="p-6 text-center text-xs font-semibold text-muted">
             No API keys yet. Create one above to connect the browser extension.
           </div>
         ) : (
-          <ul className="divide-y divide-zinc-800/70">
+          <ul>
             {keys.map((key) => {
               const status = keyStatus(key);
               return (
-                <li key={key.id} className="px-4 py-3 flex items-center gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-semibold text-zinc-100 truncate">{key.name}</span>
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded-md border ${status.className}`}>
+                <li
+                  key={key.id}
+                  className="flex flex-wrap items-center gap-3 border-b-2 border-border/15 px-4 py-3.5 last:border-b-0"
+                >
+                  <div className="min-w-0 flex-1 basis-[200px]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-extrabold text-ink">{key.name}</span>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-badge border-2 border-border px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide",
+                          status.className
+                        )}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn("h-2 w-2 rounded-[2px] border border-[#111]", status.dot)}
+                        />
                         {status.label}
                       </span>
                     </div>
-                    <div className="mt-1 text-[11px] text-zinc-500 font-mono truncate">
+                    <div className="mt-1 truncate font-mono text-[11px] font-bold text-muted">
                       {key.prefix}••••••••
                     </div>
-                    <div className="mt-1 text-[10px] text-zinc-500">
-                      Created {formatDate(key.createdAt)} · Last used {formatDate(key.lastUsedAt)} · Expires{" "}
-                      {formatDate(key.expiresAt)}
+                    <div className="mt-1 text-[11px] font-semibold leading-relaxed text-muted">
+                      Created {formatDate(key.createdAt)} · Last used {formatDate(key.lastUsedAt)} ·
+                      Expires {formatDate(key.expiresAt)}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleRevoke(key.id)}
                     disabled={revokingId === key.id}
-                    className="shrink-0 p-2 rounded-lg text-zinc-400 hover:text-red-300 hover:bg-red-500/10 transition-colors disabled:opacity-50 cursor-pointer"
+                    aria-label={`Revoke ${key.name}`}
                     title="Revoke key"
+                    className="icon-btn h-9 w-9 shrink-0 hover:border-danger hover:text-danger"
                   >
                     {revokingId === key.id ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2.75} />
                     ) : (
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="h-4 w-4" strokeWidth={2.75} />
                     )}
                   </button>
                 </li>
